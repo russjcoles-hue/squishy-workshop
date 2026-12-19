@@ -1714,6 +1714,96 @@ drawPlayers();
 
 </script>
 <script>
+"use strict";
+/* ===== Squishy Workshop, part 4: the Winter Fair, a daily gift and a daily challenge ===== */
+
+/* ---------- dates ---------- */
+const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+// The Winter Fair runs from 1 December to 6 January, every year. Anything bought there is kept for good.
+const isWinter=(d=new Date())=>d.getMonth()==11||(d.getMonth()==0&&d.getDate()<=6);
+
+/* ---------- winter shapes ---------- */
+Object.assign(SHAPES,{
+ snowman:{name:'Snowman',fy:-38,fs:.66,top:-90,path(c){ell(c,0,-38,58,52);ell(c,0,52,86,54);},
+   detail(c,c2){c.fillStyle=INK;for(const y of[30,58,84]){c.beginPath();ell(c,0,y,7,7);c.fill();}c.fillStyle=c2;c.strokeStyle=INK;c.lineWidth=5;c.beginPath();c.roundRect(-62,4,124,16,8);c.fill();c.stroke();c.beginPath();c.roundRect(34,8,18,40,6);c.fill();c.stroke();}},
+ gingerbread:{name:'Gingerbread',fy:-44,fs:.62,top:-86,path(c){ell(c,0,-44,50,44);ell(c,-64,18,32,17,-.35);ell(c,64,18,32,17,.35);ell(c,-32,84,22,24,.2);ell(c,32,84,22,24,-.2);ell(c,0,40,58,58);},
+   detail(c,c2){c.strokeStyle='#fff';c.lineWidth=5;c.lineCap='round';for(const sd of[-1,1]){c.beginPath();for(let i=0;i<4;i++)c.lineTo(sd*(76-i*5),6+i*8*(i&1?1:-.2)+i*3);c.stroke();}c.fillStyle=c2;c.strokeStyle=INK;c.lineWidth=4;for(const y of[26,56]){c.beginPath();ell(c,0,y,8,8);c.fill();c.stroke();}}},
+ xmastree:{name:'Christmas tree',fy:24,fs:.76,top:-100,path(c){const p=[[0,-100],[50,-42],[30,-42],[76,18],[54,18],[96,78],[-96,78],[-54,18],[-76,18],[-30,-42],[-50,-42]];p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.roundRect(-18,74,36,24,6);},
+   detail(c,c2){c.strokeStyle=INK;c.lineWidth=4;[[-58,62,'#F2545B'],[60,58,'#FFD23F'],[-24,-30,c2],[26,-56,'#4D9DE0'],[-36,8,'#FFD23F'],[40,4,'#F2545B']].forEach(([x,y,f])=>{c.fillStyle=f;c.beginPath();ell(c,x,y,9,9);c.fill();c.stroke();});
+     c.fillStyle='#FFD23F';c.beginPath();star5(c,0,-104,18);c.fill();c.stroke();}}
+});
+SHAPE_NOUN.snowman=['Frosty','Snowy','Flurry','Chilly'];SHAPE_NOUN.gingerbread=['Ginger','Crumbs','Snap','Biscuit'];SHAPE_NOUN.xmastree=['Twinkle','Spruce','Tinsel','Holly'];
+
+/* ---------- winter parts ---------- */
+ACCS.santa='Santa hat';ACCS.antlers='Reindeer antlers';ACCS.earmuffs='Earmuffs';
+OUTFITS.xmasjumper='Christmas jumper';
+PATTERNS.snowflakes='Snowflakes';
+PETS.snowman='Mini snowman';PETS.gingerbread='Mini gingerbread';
+SMELLS.gingerbread={name:'Gingerbread',col:'#C27A3A'};SMELLS.pine={name:'Christmas tree',col:'#1F6B3A'};
+const WINTER_STOCK=[['shape:snowman',30],['shape:gingerbread',30],['shape:xmastree',40],['acc:santa',20],['acc:antlers',20],['acc:earmuffs',15],['outfit:xmasjumper',25],['pattern:snowflakes',20],
+ ['pet:snowman',25],['pet:gingerbread',25],['smell:gingerbread',10],['smell:pine',10]];
+STORES.winter={name:'Winter Fair',col:'#7FC8F8',items:WINTER_STOCK};
+WINTER_STOCK.forEach(([k])=>{EXCL[k]='the Winter Fair, from 1 December';});
+
+function snowflake(c,x,y,r){for(let k=0;k<3;k++){const a=k*Math.PI/3;c.beginPath();c.moveTo(x-r*Math.cos(a),y-r*Math.sin(a));c.lineTo(x+r*Math.cos(a),y+r*Math.sin(a));c.stroke();}}
+{const d0=drawMore;drawMore=function(ph,c,q,sh,t,s,o,R,c1,c2){d0(ph,c,q,sh,t,s,o,R,c1,c2);const ty=sh.top,hat=q.acc,of=q.outfit;
+  if(ph=='pattern'&&q.pattern=='snowflakes'){c.save();c.strokeStyle=c2;c.lineWidth=5;c.lineCap='round';for(let i=0;i<8;i++)snowflake(c,R()*170-85,R()*170-85,10+R()*7);c.restore();}
+  if(ph=='body'&&of=='xmasjumper'){const yb=sh.fy+40*sh.fs;c.save();c.beginPath();sh.path(c);c.clip(sh.rule||'nonzero');
+    c.fillStyle='#1F8A4C';c.fillRect(-130,yb,260,200);c.fillStyle='#F2545B';c.fillRect(-130,yb+14,260,12);c.strokeStyle='#fff';c.lineWidth=4;c.lineCap='round';for(let i=-4;i<=4;i++)snowflake(c,i*30,yb+44,7);
+    c.strokeStyle=INK;c.lineWidth=5;c.beginPath();c.moveTo(-130,yb);c.lineTo(130,yb);c.stroke();c.restore();}
+  if(ph=='top'){c.strokeStyle=INK;c.lineWidth=6;c.lineJoin='round';c.lineCap='round';
+    if(hat=='santa'){c.fillStyle='#E0475B';c.beginPath();c.moveTo(-34,ty+8);c.quadraticCurveTo(-18,ty-58,46,ty-30);c.lineTo(34,ty+8);c.closePath();c.fill();c.stroke();
+      c.fillStyle='#fff';c.beginPath();c.roundRect(-40,ty,80,16,8);c.fill();c.stroke();c.beginPath();c.arc(48,ty-30,10,0,TAU);c.fill();c.stroke();}
+    if(hat=='antlers'){for(const col of[INK,'#9A6A44'])for(const sd of[-1,1]){c.strokeStyle=col;c.lineWidth=col==INK?14:7;c.beginPath();c.moveTo(sd*28,ty+14);c.lineTo(sd*44,ty-30);c.moveTo(sd*37,ty-10);c.lineTo(sd*62,ty-20);c.moveTo(sd*42,ty-24);c.lineTo(sd*30,ty-46);c.stroke();}c.strokeStyle=INK;}
+    if(hat=='earmuffs'){c.lineWidth=12;c.beginPath();c.arc(0,sh.fy-6,90,1.12*Math.PI,1.88*Math.PI);c.stroke();c.strokeStyle='#FF7EB6';c.lineWidth=6;c.beginPath();c.arc(0,sh.fy-6,90,1.12*Math.PI,1.88*Math.PI);c.stroke();
+      c.strokeStyle=INK;c.lineWidth=5;c.fillStyle='#fff';for(const sd of[-1,1]){c.beginPath();c.arc(sd*88,sh.fy-12,22,0,TAU);c.fill();c.stroke();c.fillStyle='#FFC2D9';c.beginPath();c.arc(sd*88,sh.fy-12,11,0,TAU);c.fill();c.fillStyle='#fff';}}}};}
+// The judges have opinions about winter things too.
+{const s0=score;score=function(q,n){const o=s0(q,n);if(['snowman','gingerbread','xmastree'].includes(q.shape)||['santa','antlers','earmuffs'].includes(q.acc)||q.outfit=='xmasjumper')o.looks=Math.min(10,o.looks+1);if(q.acc=='antlers')o.silly=Math.min(10,o.silly+1);return o;};}
+
+/* ---------- snow falling on the home screen and in town while the fair is on ---------- */
+addCss('#snow{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden;display:none}#snow.on{display:block}#snow i{position:absolute;top:-20px;color:#fff;text-shadow:0 0 2px rgba(43,27,58,.35);animation:snowfall linear infinite;font-style:normal}'+
+ '@keyframes snowfall{to{transform:translate(30px,110vh) rotate(200deg)}}'+
+ '#winterBtn{grid-column:1/3;background:linear-gradient(135deg,#BDE6FF,#7FC8F8);flex-direction:row;gap:14px;min-height:84px}#winterBtn small{display:block}#winterBtn>.ico{font-size:40px;line-height:1}'+
+ '#today{display:flex;flex-direction:column;gap:10px}#today .row2{display:flex;gap:12px;align-items:center}#today .txt{flex:1;font-size:17px;line-height:1.2}#today .txt b{display:block;font-size:19px}'+
+ '#giftBtn{flex:none;min-width:104px;font-size:18px;padding:8px 12px}#giftBtn.ready{animation:wiggle 1.2s ease-in-out infinite}@keyframes wiggle{0%,100%{transform:rotate(0)}20%{transform:rotate(-6deg)}40%{transform:rotate(6deg)}60%{transform:rotate(0)}}'+
+ '#today .done{color:#1F8A4C}');
+{const sn=document.createElement('div');sn.id='snow';sn.setAttribute('aria-hidden','true');for(let i=0;i<26;i++){const f=document.createElement('i');f.textContent=i%3?'•':'❄';f.style.left=(Math.random()*100)+'%';f.style.fontSize=(10+Math.random()*16)+'px';f.style.animationDuration=(7+Math.random()*9)+'s';f.style.animationDelay=(-Math.random()*16)+'s';f.style.opacity=.55+Math.random()*.45;sn.appendChild(f);}document.body.appendChild(sn);}
+{const s0=show;show=function(name,push){s0(name,push);$('snow').classList.toggle('on',isWinter()&&(name=='home'||name=='town'||(name=='shop'&&curStore=='winter')));};}
+
+/* ---------- the daily challenge ---------- */
+const DAILY_EXTRA=[['a snowman',q=>q.shape=='snowman',1],['one in a Santa hat',q=>q.acc=='santa',1],['a white one',q=>isCol(q,'white','cream','silver'),0],['a Christmas tree',q=>q.shape=='xmastree',1],['one with snowflakes on',q=>q.pattern=='snowflakes',1],
+ ['a purple one',q=>isCol(q,'purple','lilac','lavender','plum','magenta'),0],['a bunny',q=>q.shape=='bunny',0],['a heart',q=>q.shape=='heart',0],['one with three extras',q=>q.extras.length>=3,0],['a stretchy one',q=>q.type=='stretchy',0],['one with glitter',q=>q.extras.includes('glitter'),0]];
+const CHALLENGE_PRIZE=15;
+function dailyChallenge(){const pool=WANTS.filter(w=>!/any squishy|Rare one|scored 20/.test(w[0])).map(w=>[w[0],w[1]]).concat(DAILY_EXTRA.filter(w=>!w[2]||isWinter()).map(w=>[w[0],w[1]]));
+  // Only set challenges she can make with what she already has.
+  const ok=pool.filter(([n])=>{const m={'a snowman':'shape:snowman','one in a Santa hat':'acc:santa','a Christmas tree':'shape:xmastree','one with snowflakes on':'pattern:snowflakes','a bunny':'shape:bunny','a heart':'shape:heart','a stretchy one':'type:stretchy','one with glitter':'extra:glitter'}[n];return !m||has(m);});
+  const R=rng('daily'+dayKey()+P.id);return ok[Math.floor(R()*ok.length)];}
+function dailyState(){const d=P.daily=P.daily||{gift:'',streak:0,ch:''};return d;}
+function checkChallenge(q){const d=dailyState(),today=dayKey();if(d.ch==today)return;const [name,test]=dailyChallenge();if(!test(q))return;
+  d.ch=today;P.coins+=CHALLENGE_PRIZE;save();setTimeout(()=>{sfx.fanfare();confetti();toast('Daily challenge done! +'+CHALLENGE_PRIZE+' coins',true);},900);}
+{const el=$('saveQ'),o0=el.onclick;el.onclick=function(e){const q=Q;o0.call(this,e);if(P&&P.shelf.includes(q))checkChallenge(q);};}
+
+/* ---------- the daily gift ---------- */
+function giftAmount(streak){return streak%7==0?30:5+Math.min(streak,6)*2;}
+function openGift(){const d=dailyState(),today=dayKey();if(d.gift==today){sfx.no();toast('You have opened today\'s gift. Come back tomorrow!',true);return;}
+  const y=new Date();y.setDate(y.getDate()-1);d.streak=d.gift==dayKey(y)?d.streak+1:1;d.gift=today;const n=giftAmount(d.streak);P.coins+=n;save();
+  sfx.fanfare();confetti();const box=$('mbox');box.innerHTML='';box.appendChild(mEl('h2',null,'Daily gift!'));
+  box.appendChild(mEl('p',null,'You got '+n+' coins.'));box.appendChild(mEl('p','small',d.streak>1?'That is '+d.streak+' days in a row! Every 7th day in a row is a big gift.':'Come back tomorrow for another one. Days in a row give bigger gifts.'));
+  const ok=mEl('button','btn teal','Yay!');ok.onclick=()=>{sfx.tap();closeModal();refreshHome();};box.appendChild(ok);$('modal').classList.add('on');say('You got '+n+' coins!');}
+
+/* ---------- the home screen: today's card and the fair ---------- */
+{const menu=$('goMake').parentNode,card=mEl('div','card');card.id='today';menu.parentNode.insertBefore(card,menu);
+ const wb=mEl('button','btn');wb.id='winterBtn';wb.innerHTML='<span class="ico">❄️</span><span>Winter Fair<small>Snowmen, Santa hats and more, until 6 January</small></span>';wb.onclick=()=>{sfx.tap();curStore='winter';TITLES.shop=STORES.winter.name;go('shop');};
+ menu.insertBefore(wb,$('goMake').nextSibling);}
+function drawToday(){const card=$('today'),d=dailyState(),today=dayKey(),[name]=dailyChallenge(),giftReady=d.gift!=today,chDone=d.ch==today;card.innerHTML='';
+  const r=mEl('div','row2');const t=mEl('div','txt');const b=mEl('b',null,"Today's challenge");t.appendChild(b);
+  t.appendChild(mEl('span',chDone?'done':null,chDone?'Done! You made '+name+'. New one tomorrow.':'Make '+name+'. Prize: '+CHALLENGE_PRIZE+' coins.'));r.appendChild(t);
+  const g=mEl('button','btn sun'+(giftReady?' ready':''),giftReady?'🎁 Gift':'🎁 Tomorrow');g.id='giftBtn';g.onclick=()=>{sfx.tap();openGift();};if(!giftReady)g.style.opacity=.6;r.appendChild(g);card.appendChild(r);
+  $('winterBtn').style.display=isWinter()?'':'none';}
+{const r0=refreshHome;refreshHome=function(){r0();drawToday();};}
+if(P&&cur=='home')refreshHome();
+</script>
+<script>
 // Installable app: offline copy, and ask the browser not to clear saved squishies.
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{});}
