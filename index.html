@@ -858,6 +858,7 @@ function applyCode(code,p){if(code.coins)p.coins+=code.coins;else if(code.credit
 const saveCode=()=>'SQ1.'+btoa(unescape(encodeURIComponent(JSON.stringify(S))));
 function loadCode(text){const t=text.trim();if(!t.startsWith('SQ1.'))return null;try{const j=JSON.parse(decodeURIComponent(escape(atob(t.slice(4).replace(/\s+/g,'')))));if(!j||!Array.isArray(j.players))return null;return j;}catch(e){return null;}}
 const INPUT_CSS='border:4px solid var(--ink);border-radius:18px;padding:10px 14px;font:inherit;font-weight:700;font-size:20px;user-select:text;-webkit-user-select:text;width:100%;background:#fff;color:var(--ink)';
+function useSave(j){j.players.forEach(np=>{if(!np||!np.shelf)return;const i=S.players.findIndex(p=>p.id==np.id||p.name==np.name);fix(np);if(i>=0)S.players[i]=np;else S.players.push(np);});save();P=null;sfx.fanfare();closeModal();drawPlayers();show('players',false);toast('Save loaded. Pick a player.');}
 $('grown').onclick=()=>{sfx.tap();const box=$('mbox');box.innerHTML='';box.appendChild(mEl('h2',null,'Grown-ups'));
   box.appendChild(mEl('p',null,'Type an unlock code.'));const inp=mEl('input');inp.id='codeIn';inp.maxLength=24;inp.autocomplete='off';inp.setAttribute('aria-label','Unlock code');inp.style.cssText=INPUT_CSS+';text-transform:uppercase';box.appendChild(inp);
   const msg=mEl('p','small','');box.appendChild(msg);const row=mEl('div','row');box.appendChild(row);const ok=mEl('button','btn teal','OK');
@@ -868,8 +869,15 @@ $('grown').onclick=()=>{sfx.tap();const box=$('mbox');box.innerHTML='';box.appen
   const ta=mEl('textarea');ta.id='saveTa';ta.rows=3;ta.setAttribute('aria-label','Save code');ta.style.cssText=INPUT_CSS+';font-size:13px;font-weight:500;resize:none';box.appendChild(ta);const m2=mEl('p','small','');box.appendChild(m2);
   const r2=mEl('div','row');const cp=mEl('button','btn sun','Copy my save code');cp.onclick=()=>{ta.value=saveCode();ta.focus();ta.select();let done=false;try{navigator.clipboard.writeText(ta.value).then(()=>{m2.textContent='Copied. Paste it into a message to yourself.';},()=>{});done=true;}catch(e){}if(!done)m2.textContent='Select all of it and copy it.';else m2.textContent='Copied if your browser allows it. If not, select all of it and copy.';sfx.ding(1);};
   const ld=mEl('button','btn','Load a save code');ld.onclick=()=>{const j=loadCode(ta.value);if(!j){sfx.no();m2.textContent='Paste a save code in the box first. It starts with SQ1.';return;}
-    j.players.forEach(np=>{if(!np||!np.shelf)return;const i=S.players.findIndex(p=>p.id==np.id||p.name==np.name);fix(np);if(i>=0)S.players[i]=np;else S.players.push(np);});save();P=null;sfx.fanfare();closeModal();drawPlayers();show('players',false);toast('Save loaded. Pick a player.');};
+    useSave(j);};
   r2.appendChild(cp);r2.appendChild(ld);box.appendChild(r2);
+  // Backup file: one tap to save, one tap to load. Handy before changing phones or clearing the browser.
+  box.appendChild(mEl('h2',null,'Backup file'));box.appendChild(mEl('p','small','Save a backup file to this device, or load one you saved before.'));
+  const r3=mEl('div','row');const dl=mEl('button','btn teal','Save a backup file');dl.onclick=()=>{sfx.ding(1);const d=new Date(),day=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([saveCode()],{type:'text/plain'}));a.download='squishy-backup-'+day+'.txt';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);m3.textContent='Backup saved to your downloads.';};
+  const fl=mEl('input');fl.type='file';fl.accept='.txt,text/plain';fl.style.display='none';fl.onchange=()=>{const f=fl.files&&fl.files[0];if(!f)return;f.text().then(t=>{const j=loadCode(t.trim());if(!j){sfx.no();m3.textContent='That file is not a squishy backup.';return;}useSave(j);});};
+  const lf=mEl('button','btn','Load a backup file');lf.onclick=()=>{sfx.tap();fl.value='';fl.click();};
+  r3.appendChild(dl);r3.appendChild(lf);box.appendChild(r3);box.appendChild(fl);const m3=mEl('p','small','');box.appendChild(m3);
   const no=mEl('button','btn','Close');no.onclick=()=>{sfx.tap();closeModal();};box.appendChild(no);$('modal').classList.add('on');};
 
 /* ---------- names that fit the squishy ---------- */
