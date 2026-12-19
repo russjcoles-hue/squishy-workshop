@@ -1917,6 +1917,85 @@ function contestResults(){// the rivals vote too: kinder to squishies that fit t
 ONSHOW.contest=()=>{};
 </script>
 <script>
+"use strict";
+/* ===== Squishy Workshop, part 6: online contests in an invite-only group ===== */
+const SB={url:'https://ypkqriqdainbrumhygfc.supabase.co',key:'sb_publishable_O-oOSa4sZODiYagVWaF-HA_wgvcVrae'};
+const OKEY='squishy-online-v1';
+let ON=(()=>{try{return JSON.parse(localStorage.getItem(OKEY))||{};}catch(e){return{};}})();
+function onSave(){try{localStorage.setItem(OKEY,JSON.stringify(ON));}catch(e){}}
+async function sbAuth(){const now=Date.now()/1000;if(ON.tok&&ON.exp>now+60)return ON.tok;
+  const h={apikey:SB.key,'Content-Type':'application/json'};let r;
+  if(ON.refresh)r=await fetch(SB.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:h,body:JSON.stringify({refresh_token:ON.refresh})});
+  if(!r||!r.ok)r=await fetch(SB.url+'/auth/v1/signup',{method:'POST',headers:h,body:'{}'});
+  if(!r.ok)throw new Error('sign in failed');const j=await r.json();ON.tok=j.access_token;ON.refresh=j.refresh_token;ON.exp=now+(j.expires_in||3600);onSave();return ON.tok;}
+async function sbFetch(path,opt){const t=await sbAuth();const r=await fetch(SB.url+path,Object.assign({},opt,{headers:{apikey:SB.key,Authorization:'Bearer '+t,'Content-Type':'application/json'}}));
+  const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):null;}catch(e){}if(!r.ok)throw new Error((j&&j.message)||('error '+r.status));return j;}
+const rpc=(fn,args)=>sbFetch('/rest/v1/rpc/'+fn,{method:'POST',body:JSON.stringify(args||{})});
+const sel=path=>sbFetch('/rest/v1/'+path,{method:'GET'});
+// Weeks run Monday to Sunday (the Unix epoch began on a Thursday, so shift by 4 days).
+const weekNow=()=>Math.floor((Date.now()/1000-345600)/604800);
+const weekBrief=w=>BRIEFS[((w%BRIEFS.length)+BRIEFS.length)%BRIEFS.length];
+const weekEnds=w=>new Date(((w+1)*604800+345600)*1000-1);
+const onlineName=()=>{P.onlineName=P.onlineName||pick(N1)+' '+pick(N2);return P.onlineName;};
+async function myMember(){if(!ON.code)throw new Error('no group');ON.members=ON.members||{};if(ON.members[P.id])return ON.members[P.id];
+  const m=await rpc('join_group',{p_code:ON.code,p_local:P.id,p_name:onlineName()});ON.members[P.id]=m;onSave();save();return m;}
+function oops(el,e){el.appendChild(mEl('p','small','Could not reach the online contest. Check the internet and try again. ('+(e&&e.message||e)+')'));}
+
+/* ---------- grown-up gate and group setup in Grown-ups ---------- */
+function grownGate(then){const a=6+Math.floor(Math.random()*4),b=6+Math.floor(Math.random()*4),box=$('mbox');box.innerHTML='';box.appendChild(mEl('h2',null,'Grown-ups only'));
+  box.appendChild(mEl('p',null,'What is '+a+' × '+b+'?'));const inp=mEl('input');inp.inputMode='numeric';inp.style.cssText=INPUT_CSS;box.appendChild(inp);const msg=mEl('p','small','');box.appendChild(msg);
+  const r=mEl('div','row');const ok=mEl('button','btn teal','OK');ok.onclick=()=>{if(+inp.value==a*b){sfx.ding(1);then();}else{sfx.no();msg.textContent='Not quite.';}};const no=mEl('button','btn','Close');no.onclick=()=>{sfx.tap();closeModal();};r.appendChild(ok);r.appendChild(no);box.appendChild(r);$('modal').classList.add('on');inp.focus();}
+function onlineSettings(){const box=$('mbox');box.innerHTML='';box.appendChild(mEl('h2',null,'Online play'));
+  box.appendChild(mEl('p','small','Online contests are only with people in your group. Share the group code with family and friends. No typing or chat goes online, and players get a silly name instead of their real one.'));
+  const msg=mEl('p',null,ON.code?'This device is in group '+ON.code+'.':'This device is not in a group yet.');box.appendChild(msg);
+  const r=mEl('div','row');const mk=mEl('button','btn purple','Make a new group');mk.onclick=async()=>{sfx.tap();msg.textContent='Making a group…';try{const c=await rpc('create_group');ON.code=c;ON.members={};onSave();msg.textContent='Your group code is '+c+'. Share it with the people you want to play with.';sfx.fanfare();}catch(e){msg.textContent='Could not make a group: '+e.message;}};
+  r.appendChild(mk);box.appendChild(r);box.appendChild(mEl('div','sub','Join a group'));const inp=mEl('input');inp.maxLength=6;inp.placeholder='Code';inp.style.cssText=INPUT_CSS+';text-transform:uppercase';box.appendChild(inp);
+  const r2=mEl('div','row');const jn=mEl('button','btn teal','Join');jn.onclick=async()=>{const c=inp.value.trim().toUpperCase();if(c.length!=6){sfx.no();msg.textContent='Codes have 6 letters.';return;}msg.textContent='Joining…';
+    ON.code=c;ON.members={};try{const m=await rpc('join_group',{p_code:c,p_local:P?P.id:'grownup',p_name:P?onlineName():'Grown Up'});if(P)ON.members[P.id]=m;onSave();save();msg.textContent='Joined group '+c+'!';sfx.fanfare();}catch(e){ON.code=null;onSave();msg.textContent=/no such/.test(e.message)?'There is no group with that code.':'Could not join: '+e.message;}};
+  const lv=mEl('button','btn','Leave group');lv.onclick=()=>{sfx.tap();ON.code=null;ON.members={};onSave();msg.textContent='This device has left the group.';};r2.appendChild(jn);r2.appendChild(lv);box.appendChild(r2);
+  const no=mEl('button','btn','Close');no.onclick=()=>{sfx.tap();closeModal();};box.appendChild(no);$('modal').classList.add('on');}
+{const g0=$('grown').onclick;$('grown').onclick=function(e){g0.call(this,e);const box=$('mbox');const b=mEl('button','btn purple','Online play settings');b.onclick=()=>{sfx.tap();grownGate(onlineSettings);};box.insertBefore(b,box.lastChild);};}
+
+/* ---------- the online contest: one brief a week, and the last 2 weeks can still be caught up ---------- */
+let OC=null;
+{const s0=contestSetup;contestSetup=function(){s0();const el=$('s-contest');const card=mEl('div','card');card.appendChild(mEl('b',null,'🌍 Online contest'));
+  card.appendChild(mEl('p','small',ON.code?'A new brief every week with your group. Your silly online name is '+onlineName()+'.':'Ask a grown-up to turn on online play in Grown-ups.'));
+  if(ON.code)card.appendChild(cBtn('Play online','purple',onlineWeeks));el.insertBefore(card,el.children[2]);};}
+async function onlineWeeks(){endContest();const el=cScreen();el.appendChild(mEl('h2',null,'Online contests'));const w0=weekNow();const list=mEl('div');el.appendChild(list);list.appendChild(mEl('p','small','Loading…'));
+  try{const me=await myMember();const rows=await sel('entries?select=id,week,member_id&week=gte.'+(w0-2));list.innerHTML='';
+    for(let w=w0;w>=w0-2;w--){const b=weekBrief(w),mine=rows.find(r=>r.week==w&&r.member_id==me),n=rows.filter(r=>r.week==w).length;const c=mEl('div','card brief');c.appendChild(mEl('div','ico',b.icon));
+      c.appendChild(mEl('b',null,(w==w0?'This week: ':'Catch up: ')+b.name));c.appendChild(mEl('p','small',n+' entered so far. '+(w==w0?'Ends '+weekEnds(w).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})+'.':'Still open for a little while.')));
+      const r=mEl('div','row');r.appendChild(cBtn(mine?'Change my squishy':'Make my entry','pink',()=>onlineBuild(w)));r.appendChild(cBtn('Vote and results','',()=>onlineVote(w)));c.appendChild(r);list.appendChild(c);}}
+  catch(e){list.innerHTML='';oops(list,e);}}
+function onlineBuild(w){const b=weekBrief(w),who=P;OC={w,b};CT={brief:b,humans:[who],entries:[],turn:0,online:true,home:who};realP=P;P=Object.assign({},who,{unlocked:allKeys(),shelf:[]});startMake();
+  $('cBrief').textContent=b.icon+' Online brief: '+b.name;$('cBrief').classList.add('on');say('The brief is '+b.name+'. '+b.say);}
+{const d0=$('done').onclick;$('done').onclick=async function(e){if(!CT||!CT.online)return d0.call(this,e);sfx.tap();if(stage.count<1){toast('Give it a squish first!',true);return;}
+  const q=norm(JSON.parse(JSON.stringify(Q))),sc=score(q,stage.count),fit=briefFit(q,OC.b),adj=Math.round(fit*4)-1,j=[clamp(sc.squish+adj,1,10),clamp(sc.looks+adj,1,10),clamp(sc.silly+adj,1,10)];
+  P=realP;realP=null;CT=null;$('cBrief').classList.remove('on');const el=cScreen();el.appendChild(mEl('p','big','Sending your squishy…'));
+  try{const me=await myMember();await rpc('enter_contest',{p_member:me,p_week:OC.w,p_squishy:q,p_judges:j});el.innerHTML='';el.appendChild(mEl('h2',null,'You are in!'));el.appendChild(bigThumb(q));
+    el.appendChild(mEl('p','big','The judges gave it '+(j[0]+j[1]+j[2])+' out of 30.'));el.appendChild(mEl('p',null,'Now everyone in your group can vote on it. Come back to see the results.'));sfx.fanfare();confetti();
+    el.appendChild(cBtn('Vote on the others','pink',()=>onlineVote(OC.w)));}
+  catch(e){el.innerHTML='';oops(el,e);el.appendChild(cBtn('Back','',onlineWeeks));}};}
+async function onlineVote(w){const el=cScreen(),b=weekBrief(w);el.appendChild(mEl('p','big',b.icon+' '+b.name));el.appendChild(mEl('p','small','Loading…'));
+  try{const me=await myMember();const es=await sel('entries?select=id,member_id,squishy,judges,members(name)&week=eq.'+w);const vs=es.length?await sel('votes?select=entry_id,voter_id,score&entry_id=in.('+es.map(e=>e.id).join(',')+')'):[];
+    const todo=es.filter(e=>e.member_id!=me&&!vs.some(v=>v.entry_id==e.id&&v.voter_id==me));
+    if(todo.length){let i=0;const one=()=>{const e=todo[i],c=cScreen();c.appendChild(mEl('p','big',(e.members&&e.members.name||'Someone')+"'s squishy"));c.appendChild(bigThumb(norm(Object.assign({id:e.id,extras:[]},e.squishy))));
+      const face=mEl('div','vote',voteFace(5)),num=mEl('p','big','5'),r=mEl('input');r.type='range';r.min=1;r.max=10;r.value=5;r.setAttribute('aria-label','Your vote from 1 to 10');r.oninput=()=>{face.textContent=voteFace(+r.value);num.textContent=r.value;sfx.tap();};
+      c.appendChild(face);c.appendChild(r);c.appendChild(num);c.appendChild(cBtn('Vote!','pink',async()=>{try{await rpc('vote',{p_voter:me,p_entry:e.id,p_score:+r.value});}catch(err){toast('That vote did not send.');}i++;if(i<todo.length)one();else onlineVote(w);}));
+      c.appendChild(cBtn('Results so far','',()=>onlineResults(w,es,vs,me)));};one();return;}
+    onlineResults(w,es,vs,me);}
+  catch(e){el.innerHTML='';oops(el,e);el.appendChild(cBtn('Back','',onlineWeeks));}}
+function onlineResults(w,es,vs,me){const el=cScreen(),b=weekBrief(w),over=w<weekNow();el.appendChild(mEl('h2',null,(over?'Results: ':'Results so far: ')+b.name));
+  if(!es.length){el.appendChild(mEl('p',null,'Nobody has entered yet. Be the first!'));el.appendChild(cBtn('Back','',onlineWeeks));return;}
+  const rows=es.map(e=>{const v=vs.filter(x=>x.entry_id==e.id).map(x=>x.score),va=v.length?v.reduce((a,c)=>a+c,0)/v.length:0,jt=e.judges.reduce((a,c)=>a+c,0);return{e,jt,va,n:v.length,total:Math.round(jt+va*3)};}).sort((a,c)=>c.total-a.total||c.jt-a.jt);
+  const pod=mEl('div','podium');rows.forEach((r,i)=>{const c=mEl('div','card');c.appendChild(mEl('div','pl',['🥇','🥈','🥉'][i]||String(i+1)));const cv=mEl('canvas');cv.width=cv.height=168;thumb(cv,norm(Object.assign({id:r.e.id,extras:[]},r.e.squishy)));c.appendChild(cv);
+    const t=mEl('div');t.appendChild(mEl('b',null,(r.e.members&&r.e.members.name||'Someone')+(r.e.member_id==me?' (you)':'')));t.appendChild(mEl('p','small','Judges '+r.jt+'/30 · Votes '+(r.n?r.va.toFixed(1):'–')+'/10 ('+r.n+') · Total '+r.total+'/60'));c.appendChild(t);pod.appendChild(c);});el.appendChild(pod);
+  const mine=rows.findIndex(r=>r.e.member_id==me);P.onlinePaid=P.onlinePaid||{};
+  if(over&&mine>=0&&!P.onlinePaid[w]){const won=PRIZES[Math.min(mine,3)];P.coins+=won;P.onlinePaid[w]=1;let extra='';if(mine==0){const left=CONTEST_ONLY.filter(k=>!P.unlocked.includes(k));if(left.length){const k=pick2(left);P.unlocked.push(k);extra=' and '+view(k).name;}}save();sfx.fanfare();confetti();toast('You came '+(mine+1)+'! +'+won+' coins'+extra,true);}
+  else if(!over)el.appendChild(mEl('p','small','Prizes are given out when the week ends.'));
+  el.appendChild(cBtn('Back','',onlineWeeks));}
+</script>
+<script>
 // Installable app: offline copy, and ask the browser not to clear saved squishies.
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{});}
