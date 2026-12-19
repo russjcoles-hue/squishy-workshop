@@ -1804,6 +1804,119 @@ function drawToday(){const card=$('today'),d=dailyState(),today=dayKey(),[name]=
 if(P&&cur=='home')refreshHome();
 </script>
 <script>
+"use strict";
+/* ===== Squishy Workshop, part 5: Contest mode. Build to a brief, face the judges, then everyone votes. ===== */
+
+/* ---------- contest-only things: everything is unlocked while building, and these can only be won ---------- */
+OUTFITS.ballgown='Ball gown';OUTFITS.tuxedo='Tuxedo';ACCS.flowercrown='Flower crown';ACCS.bigbow='Giant bow';PATTERNS.leopard='Leopard';
+const CONTEST_ONLY=['outfit:ballgown','outfit:tuxedo','acc:flowercrown','acc:bigbow','pattern:leopard'];
+CONTEST_ONLY.forEach(k=>{EXCL[k]='winning a Contest';});
+{const d0=drawMore;drawMore=function(ph,c,q,sh,t,s,o,R,c1,c2){d0(ph,c,q,sh,t,s,o,R,c1,c2);const ty=sh.top,yb=sh.fy+40*sh.fs,of=q.outfit,hat=q.acc;
+  if(ph=='under'&&of=='ballgown'){c.fillStyle='#FF7EB6';c.strokeStyle=INK;c.lineWidth=8;c.beginPath();c.ellipse(0,86,124,30,0,0,TAU);c.stroke();c.fill();c.fillStyle='#fff';for(let i=-4;i<=4;i++){c.beginPath();sparkle(c,i*26,90+(i&1?6:-4),5);c.fill();}}
+  if(ph=='pattern'&&q.pattern=='leopard'){c.save();for(let i=0;i<11;i++){const x=R()*170-85,y=R()*170-85,r=9+R()*7;c.fillStyle=c2;c.beginPath();c.ellipse(x,y,r,r*.8,R()*3,0,TAU);c.fill();c.strokeStyle=INK;c.lineWidth=4;c.lineCap='round';
+    for(let k=0;k<3;k++){const a=R()*TAU;c.beginPath();c.arc(x,y,r+4,a,a+1.1);c.stroke();}}c.restore();}
+  if(ph=='body'&&(of=='ballgown'||of=='tuxedo')){c.save();c.beginPath();sh.path(c);c.clip(sh.rule||'nonzero');c.strokeStyle=INK;c.lineWidth=5;
+    if(of=='ballgown'){c.fillStyle='#FF7EB6';c.beginPath();c.moveTo(-130,yb+4);for(let i=-6;i<=6;i++)c.quadraticCurveTo(i*20-10,yb-10,i*20+10,yb+4);c.lineTo(130,260);c.lineTo(-130,260);c.closePath();c.fill();c.stroke();
+      c.fillStyle='#fff';for(let i=0;i<7;i++){c.beginPath();sparkle(c,R()*160-80,yb+20+R()*50,5);c.fill();}}
+    if(of=='tuxedo'){c.fillStyle='#2B2B38';c.fillRect(-130,yb-6,260,220);c.fillStyle='#fff';c.beginPath();c.moveTo(-24,yb-6);c.lineTo(0,yb+46);c.lineTo(24,yb-6);c.closePath();c.fill();c.stroke();
+      c.fillStyle='#F2545B';c.beginPath();tri(c,0,yb+4,-18,yb-8,-18,yb+16);tri(c,0,yb+4,18,yb-8,18,yb+16);c.fill();c.stroke();c.fillStyle='#FFD23F';c.beginPath();c.arc(0,yb+30,4,0,TAU);c.fill();}
+    c.restore();}
+  if(ph=='top'){c.strokeStyle=INK;c.lineWidth=5;c.lineJoin='round';
+    if(hat=='flowercrown'){c.strokeStyle='#59C36A';c.lineWidth=6;c.beginPath();c.moveTo(-46,ty+16);c.quadraticCurveTo(0,ty-2,46,ty+16);c.stroke();c.strokeStyle=INK;c.lineWidth=3;
+      const cs=['#FF7EB6','#FFD23F','#B79CFF','#FF9F45','#fff','#FF7EB6','#4D9DE0'];for(let i=-3;i<=3;i++){const x=i*15,y=ty+8+Math.abs(i)*2;c.fillStyle=cs[i+3];for(let k=0;k<5;k++){const a=k*TAU/5;c.beginPath();c.arc(x+5*Math.cos(a),y+5*Math.sin(a),4.5,0,TAU);c.fill();c.stroke();}c.fillStyle='#FFD23F';c.beginPath();c.arc(x,y,3,0,TAU);c.fill();}}
+    if(hat=='bigbow'){c.fillStyle='#FF2E97';for(const sd of[-1,1]){c.beginPath();c.moveTo(0,ty);c.quadraticCurveTo(sd*30,ty-44,sd*56,ty-18);c.quadraticCurveTo(sd*46,ty+14,0,ty);c.closePath();c.fill();c.stroke();}
+      c.beginPath();c.ellipse(0,ty-2,11,13,0,0,TAU);c.fill();c.stroke();}}};}
+
+/* ---------- briefs ---------- */
+const BRIEFS=[
+ {name:'Snowy party',icon:'❄️',say:'Make something cosy and wintry for a party in the snow.',cols:['white','sky','silver','cream','cyan','blue','lavender'],shapes:['snowman','penguin','xmastree','gingerbread','cloud'],acc:['santa','earmuffs','antlers','beanie'],outfit:['xmasjumper','scarf','jumper'],pattern:['snowflakes'],tex:['icy','cold','fluffy']},
+ {name:'Royal ball',icon:'👑',say:'Dress up for the fanciest party in the palace.',cols:['gold','purple','rosegold','pink','plum','magenta'],acc:['crown','tiara','bigbow','flowercrown'],outfit:['ballgown','tuxedo','cape'],extras:['glitter','stars'],tone:['metal']},
+ {name:'Under the sea',icon:'🐠',say:'Make a squishy that lives deep under the waves.',cols:['blue','teal','turquoise','cyan','navy','sky','coral'],shapes:['dolphin','shark','whale','octopus','jellyfish','seahorse','turtle','axolotl'],extras:['bubbles'],tex:['wet','slimy']},
+ {name:'Spooky night',icon:'👻',say:'Make something spooky for a dark and scary night.',cols:['black','purple','plum','lime','tangerine'],shapes:['ghost','dino','owl'],mouth:['fangs'],eyes:['angry','big'],extras:['glow'],tone:['glow'],smell:['sock','cheese']},
+ {name:'Super silly',icon:'🤪',say:'The silliest squishy ever. The weirder the better!',shapes:['bigtoe','foot','question','lightbulb','swirly','gorilla'],extras:['googly'],mouth:['tongue','moustache'],eyes:['wonky'],smell:['sock','cheese','egg','bacon'],acc:['partyhat']},
+ {name:'Rainbow dream',icon:'🌈',say:'As bright and colourful as you can make it.',cols:['hotpink','lime','cyan','tangerine','yellow','purple'],shapes:['unicorn','star','heart','cloud'],pattern:['rainbow','stripes','zigzag'],extras:['stars','glitter','hearts'],tone:['neon']},
+ {name:'Sports day',icon:'⚽',say:'Get ready to run, jump and score a goal.',cols:['red','blue','green','orange'],outfit:['football'],acc:['cap','headphones'],type:['bouncy','stretchy'],pattern:['stripes']},
+ {name:'Fancy dinner',icon:'🍽️',say:'Look smart for a posh dinner. Best manners please.',cols:['black','white','navy','maroon','gold'],outfit:['tuxedo','bowtie'],acc:['tophat','glasses'],mouth:['moustache'],eyes:['wink']},
+ {name:'Garden party',icon:'🌸',say:'A sunny afternoon among the flowers.',cols:['mint','rose','lemon','peach','green','pink','lilac'],shapes:['ladybird','bee','mushroom','bunny','frog'],acc:['flower','flowercrown'],pattern:['hearts','spots'],smell:['strawberry','cherry']},
+ {name:'Space explorer',icon:'🚀',say:'Blast off! Make a squishy ready for outer space.',cols:['navy','black','silver','purple'],shapes:['rocket','star','lightbulb'],outfit:['astronaut'],type:['galaxy'],extras:['stars','glow'],tone:['metal','glow']}
+];
+// How well a squishy fits the brief, from 0 to 1.
+function briefFit(q,b){let m=0;const hit=(k,v)=>b[k]&&b[k].includes(v);if(hit('cols',q.c1))m+=1.2;if(hit('cols',q.c2))m+=.5;if(hit('shapes',q.shape))m+=1.5;if(hit('acc',q.acc))m+=1.2;if(hit('outfit',q.outfit))m+=1.2;if(hit('pattern',q.pattern))m+=.8;
+  if(b.extras&&q.extras.some(e=>b.extras.includes(e)))m+=.8;if(hit('type',q.type))m+=.8;if(hit('eyes',q.eyes))m+=.6;if(hit('mouth',q.mouth))m+=.6;if(hit('smell',q.smell))m+=.6;if(hit('tex',q.tex))m+=.6;if(hit('tone',q.tone))m+=.6;return Math.min(1,m/4);}
+
+/* ---------- the contest itself ---------- */
+const RIVALS=['Bella Bounce','Captain Crumb','Princess Pip','Doctor Wobble','Zara Zoom','Sir Squidge','Lulu Splat','Max Marshmallow'];
+const PRIZES=[40,25,15,5];
+let CT=null; // the contest in progress
+let realP=null;
+mkScreen('contest','Squishy Contest','');
+addCss('#s-contest .big{font-size:26px;font-weight:800;text-align:center}#s-contest .brief{text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center}#s-contest .brief .ico{font-size:64px;line-height:1}'+
+ '#s-contest .who{display:grid;grid-template-columns:1fr 1fr;gap:10px}#s-contest .who .btn{min-height:56px}#s-contest .who .btn.on{background:var(--teal);color:#fff}'+
+ '#s-contest canvas.sq{width:240px;height:240px;align-self:center}#s-contest .jrow{display:flex;gap:8px;justify-content:center}#s-contest .jrow .card{flex:1;display:flex;flex-direction:column;align-items:center;padding:8px;gap:2px;opacity:.25;transition:opacity .3s}#s-contest .jrow .card.in{opacity:1}#s-contest .jrow canvas{width:64px;height:64px}#s-contest .jrow b{font-size:28px}'+
+ '#s-contest input[type=range]{width:100%;height:44px;accent-color:#FF6FA5}#s-contest .vote{font-size:64px;text-align:center;line-height:1}#s-contest .podium .card{display:flex;align-items:center;gap:10px;padding:10px}#s-contest .podium canvas{width:84px;height:84px;flex:none}#s-contest .podium .pl{font-size:34px;font-weight:800;width:44px;text-align:center}'+
+ '#cBrief{display:none;background:var(--purple);color:#fff;border-radius:14px;padding:6px 12px;font-weight:700;text-align:center}#cBrief.on{display:block}'+
+ '#goContest{grid-column:1/3;background:linear-gradient(135deg,#FF6FA5,#7B5CFF);color:#fff;flex-direction:row;gap:14px;min-height:84px}#goContest small{display:block}#goContest .ico{font-size:40px;line-height:1}');
+{const b=mEl('button','btn');b.id='goContest';b.innerHTML='<span class="ico">🏆</span><span>Squishy Contest<small>Dress to impress! Judges and players vote</small></span>';b.onclick=()=>{sfx.tap();contestSetup();};
+ const t=$('goTown');t.parentNode.insertBefore(b,t);
+ const cb=mEl('div');cb.id='cBrief';const mk=$('s-make');mk.insertBefore(cb,mk.firstChild);}
+function cScreen(){const el=$('s-contest');el.innerHTML='';if(cur!='contest')show('contest');$('main').scrollTop=0;return el;}
+function cBtn(text,cls,fn){const b=mEl('button','btn '+(cls||''),text);b.onclick=()=>{sfx.tap();fn();};return b;}
+function bigThumb(q,px){const cv=mEl('canvas','sq');cv.width=cv.height=px||480;thumb(cv,q);return cv;}
+function endContest(){if(realP){P=realP;realP=null;}CT=null;$('cBrief').classList.remove('on');}
+function contestSetup(){endContest();const me=P,el=cScreen(),pick=new Set([me.id]);
+  el.appendChild(mEl('h2',null,'Squishy Contest'));el.appendChild(mEl('p',null,'Everyone gets the same brief and makes a squishy for it. Every shape, hat and outfit is open, plus contest-only ones. The 3 judges score it, then everyone votes from 1 to 10.'));
+  el.appendChild(mEl('div','sub','Who is playing on this phone?'));const g=mEl('div','who');
+  const draw=()=>{g.innerHTML='';S.players.forEach(p=>{const b=mEl('button','btn'+(pick.has(p.id)?' on':''),(pick.has(p.id)?'✓ ':'')+p.name);b.onclick=()=>{sfx.tap();if(pick.has(p.id)){if(pick.size>1)pick.delete(p.id);}else if(pick.size<4)pick.add(p.id);draw();};g.appendChild(b);});};draw();el.appendChild(g);
+  el.appendChild(mEl('p','small','Want someone else to play? Add them as a new player first. Computer rivals fill the empty places, so there are always 4 squishies in the contest.'));
+  el.appendChild(cBtn('Start the contest!','pink',()=>{const humans=S.players.filter(p=>pick.has(p.id));const R=[...RIVALS].sort(()=>Math.random()-.5);
+    CT={brief:pick2(BRIEFS),humans,entries:[],turn:0,votes:{},home:me};for(let i=humans.length;i<4;i++)CT.entries.push({rival:true,name:R[i]});contestBrief();}));}
+const pick2=a=>a[Math.floor(Math.random()*a.length)];
+function contestBrief(){const b=CT.brief,el=cScreen(),who=CT.humans[CT.turn];
+  const card=mEl('div','card brief');card.appendChild(mEl('div','ico',b.icon));card.appendChild(mEl('div','big','The brief: '+b.name));card.appendChild(mEl('p',null,b.say));el.appendChild(card);
+  if(CT.humans.length>1)el.appendChild(mEl('p','big',CT.turn?'Pass the phone to '+who.name+'!':who.name+' goes first.'));
+  el.appendChild(mEl('p','small','Squish it at least once, then tap Done!'));
+  el.appendChild(cBtn("I'm "+who.name+", let's make it!",'teal',()=>{realP=realP||P;P=Object.assign({},who,{unlocked:allKeys(),shelf:[]});startMake();$('cBrief').textContent=b.icon+' Brief: '+b.name+'  ('+who.name+')';$('cBrief').classList.add('on');say(who.name+', the brief is '+b.name);}));
+  say('The brief is '+b.name+'. '+b.say);}
+{const d0=$('done').onclick;$('done').onclick=function(e){if(!CT)return d0.call(this,e);sfx.tap();if(stage.count<1){toast('Give it a squish first!',true);return;}
+  const who=CT.humans[CT.turn],q=norm(JSON.parse(JSON.stringify(Q)));q.id='c'+Date.now()+CT.turn;CT.entries.push({name:who.name,pid:who.id,q,count:stage.count});P=realP;realP=null;$('cBrief').classList.remove('on');CT.turn++;
+  if(CT.turn<CT.humans.length)contestBrief();else contestRivals();};}
+{const b0=$('back').onclick;$('back').onclick=function(e){if(CT){endContest();sfx.tap();closeModal();trail.length=0;goHome();return;}return b0.call(this,e);};}
+function contestRivals(){// rivals make theirs from everything, some better at the brief than others
+  realP=P;P=Object.assign({},realP,{unlocked:allKeys(),shelf:[]});
+  CT.entries.filter(e=>e.rival).forEach(e=>{const skill=.25+Math.random()*.7;let best=null,bd=9;for(let i=0;i<60;i++){const q=norm(randomQ());const d=Math.abs(briefFit(q,CT.brief)-skill)+Math.random()*.1;if(d<bd){bd=d;best=q;}}best.extras=best.extras.slice(0,1);if(Math.random()<.7)best.pet='none';best.id='r'+Math.random();e.q=best;e.skill=skill;e.count=3+Math.floor(Math.random()*8);});
+  P=realP;realP=null;
+  CT.entries.sort(()=>Math.random()-.5);
+  CT.entries.forEach(e=>{const sc=score(e.q,e.count),fit=briefFit(e.q,CT.brief),adj=Math.round(fit*4)-1;e.fit=fit;e.j=e.rival?[0,1,2].map(()=>clamp(Math.round(3+e.skill*4+fit*2+Math.random()*2-1),1,10)):[clamp(sc.squish+adj,1,10),clamp(sc.looks+adj,1,10),clamp(sc.silly+adj,1,10)];e.jt=e.j[0]+e.j[1]+e.j[2];e.votes=[];});
+  CT.show=0;contestRunway();}
+function contestRunway(){const e=CT.entries[CT.show],el=cScreen();
+  el.appendChild(mEl('p','big',CT.brief.icon+' '+CT.brief.name+' · '+(CT.show+1)+' of '+CT.entries.length));el.appendChild(bigThumb(e.q));el.appendChild(mEl('p','big',e.name+"'s squishy"));
+  const row=mEl('div','jrow');const names=['Bounce','Sir Grumbles','Zog'];for(let i=0;i<3;i++){const c=mEl('div','card');const cv=mEl('canvas');cv.width=cv.height=128;drawChar(cv.getContext('2d'),JUDGES[i],128);c.appendChild(cv);c.appendChild(mEl('span','small',names[i]));c.appendChild(mEl('b',null,''));row.appendChild(c);}el.appendChild(row);
+  const fitP=mEl('p','small','');el.appendChild(fitP);const next=cBtn(CT.show<CT.entries.length-1?'Next squishy':'Time to vote!','pink',()=>{CT.show++;if(CT.show<CT.entries.length)contestRunway();else{CT.voter=0;contestVoteIntro();}});next.style.visibility='hidden';el.appendChild(next);
+  const my=CT,idx=CT.show;say('Here is '+e.name+"'s squishy!");
+  for(let i=0;i<3;i++)setTimeout(()=>{if(CT!==my||CT.show!=idx)return;const c=row.children[i];c.classList.add('in');c.querySelector('b').textContent=e.j[i];sfx.ding(i);},1100+i*1100);
+  setTimeout(()=>{if(CT!==my||CT.show!=idx)return;const f=e.fit;fitP.textContent='The judges gave it '+e.jt+' out of 30. '+(f>.75?'It matches the brief brilliantly!':f>.45?'It matches the brief quite well.':f>.2?'It matches the brief a little.':'Hmm, the judges wanted more '+CT.brief.name.toLowerCase()+'.');next.style.visibility='visible';say(e.jt+' out of 30.');},4600);}
+function voteFace(v){return v<=2?'😐':v<=4?'🙂':v<=6?'😊':v<=8?'😍':'🤩';}
+function contestVoteIntro(){const who=CT.humans[CT.voter],el=cScreen();CT.vq=CT.entries.filter(e=>e.pid!=who.id);CT.vi=0;
+  el.appendChild(mEl('p','big',CT.humans.length>1?'Pass the phone to '+who.name+' to vote!':'Your turn to vote, '+who.name+'!'));el.appendChild(mEl('p',null,'Slide to show how much you love each squishy, from 1 to 10. Be kind, and be honest!'));
+  el.appendChild(cBtn("I'm "+who.name+", let's vote",'teal',contestVote));say(who.name+', time to vote!');}
+function contestVote(){const who=CT.humans[CT.voter],e=CT.vq[CT.vi],el=cScreen();el.appendChild(mEl('p','big',e.name+"'s squishy"));el.appendChild(bigThumb(e.q));
+  const face=mEl('div','vote',voteFace(5));const num=mEl('p','big','5');const r=mEl('input');r.type='range';r.min=1;r.max=10;r.step=1;r.value=5;r.setAttribute('aria-label','Your vote from 1 to 10');
+  r.oninput=()=>{face.textContent=voteFace(+r.value);num.textContent=r.value;sfx.tap();};el.appendChild(face);el.appendChild(r);el.appendChild(num);
+  el.appendChild(cBtn('Vote!','pink',()=>{e.votes.push(+r.value);CT.vi++;if(CT.vi<CT.vq.length)contestVote();else{CT.voter++;if(CT.voter<CT.humans.length)contestVoteIntro();else contestResults();}}));}
+function contestResults(){// the rivals vote too: kinder to squishies that fit the brief
+  CT.entries.forEach(e=>{CT.entries.filter(r=>r.rival&&r!==e).forEach(()=>e.votes.push(clamp(Math.round(3+e.fit*5+Math.random()*3-1),1,10)));e.va=e.votes.reduce((a,b)=>a+b,0)/Math.max(1,e.votes.length);e.total=Math.round(e.jt+e.va*3);});
+  const order=[...CT.entries].sort((a,b)=>b.total-a.total||b.jt-a.jt),el=cScreen();el.appendChild(mEl('h2',null,'The results!'));const pod=mEl('div','podium');
+  order.forEach((e,i)=>{const c=mEl('div','card');c.appendChild(mEl('div','pl',['🥇','🥈','🥉','4'][i]));const cv=mEl('canvas');cv.width=cv.height=168;thumb(cv,e.q);c.appendChild(cv);
+    const t=mEl('div');t.appendChild(mEl('b',null,e.name));t.appendChild(mEl('p','small','Judges '+e.jt+'/30 · Votes '+e.va.toFixed(1)+'/10 · Total '+e.total+'/60'));
+    if(!e.rival){const p=S.players.find(x=>x.id==e.pid);if(p){let won=PRIZES[i];p.coins+=won;p.stats=p.stats||{};p.stats.contests=(p.stats.contests||0)+1;let extra='';
+      if(i==0){p.stats.contestWins=(p.stats.contestWins||0)+1;const left=CONTEST_ONLY.filter(k=>!p.unlocked.includes(k));if(left.length){const k=pick2(left);p.unlocked.push(k);extra=' and '+view(k).name+'!';}}
+      t.appendChild(mEl('p',null,'+'+won+' coins'+extra));}}
+    c.appendChild(t);pod.appendChild(c);});el.appendChild(pod);save();
+  const win=order[0];sfx.fanfare();confetti();say(win.name+' wins the '+CT.brief.name+' contest!');
+  const r=mEl('div','row');r.appendChild(cBtn('Play again','pink',()=>{const home=CT.home;P=home;contestSetup();}));r.appendChild(cBtn('Home','',()=>{const home=CT.home;endContest();P=home;goHome();}));el.appendChild(r);}
+ONSHOW.contest=()=>{};
+</script>
+<script>
 // Installable app: offline copy, and ask the browser not to clear saved squishies.
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{});}
