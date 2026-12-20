@@ -409,6 +409,19 @@ function tint(hex,tone){if(!tone||tone=='normal')return hex;let v=[parseInt(hex.
   else if(tone=='neon'||tone=='glow'){const mx=Math.max(...v),mn=Math.min(...v);if(mx-mn<24)v=tone=='glow'?[205,255,200]:[245,245,255];else{v=v.map(x=>(x-mn)/(mx-mn)*255);v=v.map(x=>x+(255-x)*(tone=='glow'?.34:.12));}}
   else if(tone=='metal')v=v.map(x=>x*.88);
   return'#'+v.map(x=>clamp(Math.round(x),0,255).toString(16).padStart(2,'0')).join('');}
+// Soft 3D: a shadow inside the bottom-right edge, a glow inside the top-left edge, and a glossy highlight.
+function shade3d(c,sh,q,gal){const m=c.getTransform(),k=Math.hypot(m.a,m.b)||1,soft=q.type=='supersoft'||q.tex=='fluffy'||q.tex=='velvety';
+  // Each edge effect: colour everything outside the (blurred) shape on a spare half-size canvas, then lay it over the squishy, nudged.
+  const S2=.5,W=Math.ceil(c.canvas.width*S2),H=Math.ceil(c.canvas.height*S2),L=shade3d.L||(shade3d.L=document.createElement('canvas'));if(L.width<W||L.height<H){L.width=Math.max(L.width,W);L.height=Math.max(L.height,H);}const x=L.getContext('2d');
+  const rim=(col,dx,dy,blur)=>{x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-over';x.clearRect(0,0,W,H);x.fillStyle=col;x.fillRect(0,0,W,H);
+    x.globalCompositeOperation='destination-out';x.setTransform(m.a*S2,m.b*S2,m.c*S2,m.d*S2,m.e*S2-1e4,m.f*S2);x.shadowColor='#000';x.shadowBlur=blur*k*S2;x.shadowOffsetX=1e4;x.shadowOffsetY=0;x.beginPath();sh.path(x);x.fillStyle='#000';x.fill(sh.rule||'nonzero');x.shadowColor='transparent';
+    c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(L,0,0,W,H,dx*k,dy*k,W/S2,H/S2);c.restore();};
+  rim(gal?'rgba(0,0,0,.6)':'rgba(43,27,58,.45)',12,16,28);
+  if(!gal)rim('rgba(255,255,255,'+(soft?.35:.6)+')',-10,-12,22);
+  const ty=sh.top||-80,hx=-30,hy=ty+42;
+  const g=c.createRadialGradient(hx,hy,2,hx,hy,soft?44:36);g.addColorStop(0,'rgba(255,255,255,'+(soft?.35:.75)+')');g.addColorStop(.5,'rgba(255,255,255,'+(soft?.12:.25)+')');g.addColorStop(1,'rgba(255,255,255,0)');
+  c.fillStyle=g;c.beginPath();c.ellipse(hx,hy,soft?50:40,soft?34:24,-.5,0,TAU);c.fill();
+  if(!soft){c.fillStyle='rgba(255,255,255,.9)';c.beginPath();c.ellipse(hx-6,hy-4,9,5,-.5,0,TAU);c.fill();}}
 function drawSquishy(c,q,x,y,size,o){
   o=o||{};const s=q.broken&&!o.fixing?.82:(o.s||0),t=o.t||0,sh=SHAPES[q.shape]||SHAPES.blob,k=size/200;
   const hasPet=q.pet&&q.pet!='none'&&!o.noPet&&SHAPES[q.pet];if(hasPet)x-=size*.09;
@@ -450,8 +463,8 @@ function drawSquishy(c,q,x,y,size,o){
   if(q.extras.includes('bubbles')){for(let i=0;i<10;i++){const px=R()*170-85,py=R()*170-85,br=7+R()*9;if(onFace(px,py))continue;c.beginPath();c.arc(px,py,br,0,TAU);c.fillStyle='rgba(255,255,255,.3)';c.fill();c.lineWidth=3;c.strokeStyle='rgba(255,255,255,.9)';c.stroke();c.fillStyle='#fff';c.beginPath();c.arc(px-br*.35,py-br*.35,br*.22,0,TAU);c.fill();}}
   if(q.extras.includes('glitter')){c.fillStyle='#fff';for(let i=0;i<12;i++){const px=R()*170-85,py=R()*170-85,r=(7+R()*7)*(.55+.45*Math.abs(Math.sin(t*3+i*1.7)));if(onFace(px,py))continue;c.beginPath();sparkle(c,px,py,r);c.fill();}}
   if(typeof drawMore=='function')drawMore('body',c,q,sh,t,s,o,R,c1,c2);
-  // shine and shade
-  if(q.type!='supersoft'){c.fillStyle='rgba(43,27,58,.10)';c.beginPath();c.ellipse(10,112,120,44,0,0,TAU);c.fill();}
+  // shine and shade: light from the top left, worked out from the shape's own outline so every shape looks round
+  if(!o.flat2d)shade3d(c,sh,q,gal);
   if(q.type=='slime'){c.fillStyle='rgba(255,255,255,.55)';c.beginPath();c.ellipse(-34,-48,34,12,-.5,0,TAU);c.fill();c.beginPath();c.arc(30,-58,7,0,TAU);c.fill();}
   if(q.type=='bouncy'){c.strokeStyle='rgba(255,255,255,.7)';c.lineWidth=9;c.beginPath();c.arc(0,0,70,1.05*Math.PI,1.45*Math.PI);c.stroke();}
   if(q.type=='soft'||q.type=='crunchy'){c.fillStyle='rgba(255,255,255,.5)';c.beginPath();c.ellipse(-40,-44,22,11,-.6,0,TAU);c.fill();}
@@ -896,7 +909,7 @@ $('saveQ').onclick=()=>{let n=$('nameIn').value.trim();if(!n)n=smartName(Q);Q.na
 function onJudged(q,count){P.stats.squishes+=count;P.stats.bestLooks=Math.max(P.stats.bestLooks,q.scores.looks);}
 
 /* ---------- looking at one squishy: favourite, pal, sell ---------- */
-const sellPrice=q=>Math.max(2,Math.round(q.total*(.5+.2*(q.rarity||0))*(q.broken?.4:1)));
+const sellPrice=q=>Math.max(2,Math.round(q.total*(.35+.15*(q.rarity||0))*(q.broken?.4:1)));
 function breakIt(q){if(q.broken)return;q.broken=true;save();sfx.pop();burst(innerWidth/2,innerHeight/2,COL[q.c1].hex,50);toast('Oh no! '+q.name+' has burst! The Squishy Doctor in town can fix it.',true);}
 openSquishy=function(q){const box=$('mbox');box.innerHTML='';const cv=mEl('canvas');cv.width=cv.height=480;cv.style.cssText='width:200px;height:200px;align-self:center;touch-action:none';box.appendChild(cv);
   const h=mEl('h2',null,q.name);h.style.textAlign='center';box.appendChild(h);
@@ -1362,7 +1375,7 @@ addCss('#gcv{width:100%;max-width:400px;align-self:center;border:4px solid var(-
 mkScreen('arcade','Arcade','<p style="font-weight:800;font-size:20px" id="arcInfo"></p><div class="arc"><button class="btn sun" id="aWheel">Spin the wheel<small id="aWheelS"></small></button><button class="btn pink" id="aClaw">Claw machine<small id="aClawS"></small></button><button class="btn teal" id="aHoops">Hoops<small id="aHoopsS"></small></button><button class="btn purple" id="aThrow">Squishy throw<small id="aThrowS"></small></button></div><p class="small">The wheel and the claw machine have prizes you cannot get anywhere else.</p>');
 mkScreen('game','Arcade','<p id="gmsg"></p><canvas id="gcv" width="720" height="880"></canvas><div id="gui"></div>');
 const SPIN_WAIT=2*3600e3;
-ONSHOW.arcade=()=>{$('arcInfo').textContent='You have '+P.coins+' coins and '+P.credits+(P.credits==1?' claw go.':' claw goes.');const free=Date.now()-P.spin>SPIN_WAIT;$('aWheelS').textContent=free?'Free spin ready!':'5 coins a spin';$('aClawS').textContent=P.credits?'Uses 1 claw go':'8 coins a go';
+ONSHOW.arcade=()=>{$('arcInfo').textContent='You have '+P.coins+' coins and '+P.credits+(P.credits==1?' claw go.':' claw goes.');const free=Date.now()-P.spin>SPIN_WAIT;$('aWheelS').textContent=free?'Free spin ready!':'20 coins a spin';$('aClawS').textContent=P.credits?'Uses 1 claw go':'12 coins a go';
   $('aHoopsS').textContent='Best: '+P.stats.hoop+' baskets';$('aThrowS').textContent='Best: '+P.stats.throw+' metres';};
 function gameQ(){const q=palQ();if(q&&!q.broken)return q;return[...P.shelf].filter(x=>!x.broken).sort((a,b)=>b.total-a.total)[0]||mascotQ;}
 let playQ=null;
@@ -1374,10 +1387,10 @@ function whoPlays(after){const box=$('mbox');box.innerHTML='';box.appendChild(mE
 /* wheel */
 const SEGS=[['5 coins',{coins:5},'#FFD23F',20],['1 claw go',{credits:1},'#FF6FA5',14],['10 coins',{coins:10},'#2EC4B6',20],['Blind box',{box:1},'#7B5CFF',6],['20 coins',{coins:20},'#FF9F45',16],['2 claw goes',{credits:2},'#4D9DE0',8],['50 coins',{coins:50},'#59C36A',8],['Candyfloss smell',{key:'smell:candyfloss'},'#FF9CEB',8]];
 $('aWheel').onclick=()=>{sfx.tap();startGame('Spin the wheel',(cv,c)=>{let ang=0,spinning=false,from=0,to=0,t0=0,lastTick=0,win=-1;const seg=TAU/SEGS.length;
-  const b=gBtn('','sun',()=>{if(spinning)return;const free=Date.now()-P.spin>SPIN_WAIT;if(!free){if(P.coins<5){sfx.no();toast('You need 5 coins, or wait for your free spin.',true);return;}P.coins-=5;}else P.spin=Date.now();save();
+  const b=gBtn('','sun',()=>{if(spinning)return;const free=Date.now()-P.spin>SPIN_WAIT;if(!free){if(P.coins<20){sfx.no();toast('You need 20 coins, or wait for your free spin.',true);return;}P.coins-=20;}else P.spin=Date.now();save();
     let r=Math.random()*SEGS.reduce((a,s)=>a+s[3],0);win=0;for(let i=0;i<SEGS.length;i++){r-=SEGS[i][3];if(r<0){win=i;break;}}
     from=ang%TAU;to=-Math.PI/2-(win+.2+Math.random()*.6)*seg+TAU*6;while(to<from+TAU*4)to+=TAU;t0=performance.now();spinning=true;$('gmsg').textContent='';label();});
-  const label=()=>{b.textContent=spinning?'Spinning...':Date.now()-P.spin>SPIN_WAIT?'Spin! (free)':'Spin! (5 coins)';};label();
+  const label=()=>{b.textContent=spinning?'Spinning...':Date.now()-P.spin>SPIN_WAIT?'Spin! (free)':'Spin! (20 coins)';};label();
   game={screen:'game',step(dt,t){if(spinning){const k=Math.min(1,(performance.now()-t0)/4200),e=1-Math.pow(1-k,3);ang=from+(to-from)*e;const tk=Math.floor(ang/seg);if(tk!=lastTick){lastTick=tk;sfx.tap();}
       if(k>=1){spinning=false;const got=give(SEGS[win][1]);sfx.fanfare();confetti();$('gmsg').textContent='You won '+got+'!';say('You won '+got+'!');label();}}
     c.clearRect(0,0,720,880);const cx=360,cy=440,R=300;c.lineJoin='round';c.strokeStyle=INK;
@@ -1390,9 +1403,9 @@ const CLAWPOOL=[[{coins:5},25],[{coins:10},25],[{coins:20},15],[{coins:40},6],[{
 function clawPrize(){let r=Math.random()*CLAWPOOL.reduce((a,p)=>a+p[1],0);for(const p of CLAWPOOL){r-=p[1];if(r<0)return p[0];}return{coins:5};}
 $('aClaw').onclick=()=>{sfx.tap();startGame('Claw machine',(cv,c)=>{let x=360,dir=1,y=150,phase='idle',caps=[],held=null,slipAt=0;const cols=['#F2545B','#4D9DE0','#FFD23F','#59C36A','#9B6DFF','#FF9F45'];
   const fill=()=>{caps=[];for(let i=0;i<6;i++)caps.push({x:110+i*100+(Math.random()*30-15),y:740,col:cols[i],pr:clawPrize()});};fill();
-  const b=gBtn('','pink',()=>{if(phase=='idle'){if(P.credits>0)P.credits--;else if(P.coins>=8)P.coins-=8;else{sfx.no();toast('You need a claw go or 8 coins.',true);return;}save();fill();held=null;phase='move';$('gmsg').textContent='Press Drop when the claw is over a ball!';sfx.ding(0);}
+  const b=gBtn('','pink',()=>{if(phase=='idle'){if(P.credits>0)P.credits--;else if(P.coins>=12)P.coins-=12;else{sfx.no();toast('You need a claw go or 12 coins.',true);return;}save();fill();held=null;phase='move';$('gmsg').textContent='Press Drop when the claw is over a ball!';sfx.ding(0);}
     else if(phase=='move'){phase='down';sfx.tap();}label();});
-  const label=()=>{b.textContent=phase=='idle'?(P.credits?'Play (1 claw go, you have '+P.credits+')':'Play (8 coins)'):phase=='move'?'Drop!':'...';b.disabled=phase!='idle'&&phase!='move';};label();
+  const label=()=>{b.textContent=phase=='idle'?(P.credits?'Play (1 claw go, you have '+P.credits+')':'Play (12 coins)'):phase=='move'?'Drop!':'...';b.disabled=phase!='idle'&&phase!='move';};label();
   game={screen:'game',step(dt,t){
     if(phase=='move'){x+=dir*260*dt;if(x>620){x=620;dir=-1;}if(x<100){x=100;dir=1;}}
     if(phase=='down'){y+=420*dt;if(y>=690){y=690;held=caps.find(k=>Math.abs(k.x-x)<34)||null;if(held){sfx.squish();slipAt=Math.random()<.22?300+Math.random()*250:0;}else sfx.no();phase='up';}}
@@ -1407,11 +1420,14 @@ $('aClaw').onclick=()=>{sfx.tap();startGame('Claw machine',(cv,c)=>{let x=360,di
 
 /* hoops */
 $('aHoops').onclick=()=>{sfx.tap();playQ=playQ&&P.shelf.includes(playQ)&&!playQ.broken?playQ:gameQ();startHoops();};
+// Hoops and throw pay up to 40 coins a day between them, then they are just for fun.
+const ARCADE_DAY_CAP=40;
+function arcadePay(n){const d=new Date().toDateString();if(!P.arc||P.arc.d!=d)P.arc={d,n:0};const pay=Math.max(0,Math.min(n,ARCADE_DAY_CAP-P.arc.n));P.arc.n+=pay;if(n>0&&pay<n)setTimeout(()=>toast('That is all the arcade coins for today. Keep playing for fun!'),1500);return pay;}
 function startHoops(){startGame('Hoops',(cv,c)=>{let left=8,score=0,bx=360,by=760,vx=0,vy=0,fly=false,down=null,sq=0,over=false,scored=false;
   $('gmsg').textContent='Flick your squishy up at the hoop!';
   cv.onpointerdown=e=>{e.preventDefault();ac();if(!fly&&!over)down=pos(cv,e);};
   cv.onpointerup=e=>{if(!down||fly||over)return;const p=pos(cv,e),dx=p[0]-down[0],dy=p[1]-down[1];down=null;if(dy>-40)return;vx=clamp(dx*3,-600,600);vy=clamp(dy*6,-1900,-1650);fly=true;scored=false;sfx.boing();};
-  const end=()=>{over=true;const coins=score*2;P.coins+=coins;P.stats.hoop=Math.max(P.stats.hoop,score);save();$('gmsg').textContent=score+' baskets! You win '+coins+' coins.';say(score+' baskets! You win '+coins+' coins.');if(score>=3){sfx.fanfare();confetti();}
+  const end=()=>{over=true;const coins=arcadePay(score*2);P.coins+=coins;P.stats.hoop=Math.max(P.stats.hoop,score);save();$('gmsg').textContent=score+' baskets! You win '+coins+' coins.';say(score+' baskets! You win '+coins+' coins.');if(score>=3){sfx.fanfare();confetti();}
     gBtn('Play again','teal',()=>{sfx.tap();startHoops();});gBtn('Change squishy','',()=>{sfx.tap();whoPlays(startHoops);});};
   game={screen:'game',step(dt,t){const hx=360+(score>=2?170*Math.sin(t*1.3):0),hy=240;
     if(fly){const py=by;vy+=2300*dt;bx+=vx*dt;by+=vy*dt;sq=clamp(-vy/4000,-.3,.3);if(bx<50||bx>670){vx=-vx*.7;bx=clamp(bx,50,670);sfx.tap();}
@@ -1431,7 +1447,7 @@ $('aThrow').onclick=()=>{sfx.tap();playQ=playQ&&P.shelf.includes(playQ)&&!playQ.
 function startThrow(){startGame('Squishy throw',(cv,c)=>{let phase='aim',x=120,y=700,vx=0,vy=0,power=0,sq=0,best=P.stats.throw;const G=700,rest=REST[playQ.type]||.45;
   $('gmsg').textContent='Tap when the bar is full to throw!';
   cv.onpointerdown=e=>{e.preventDefault();ac();if(phase!='aim')return;const v=700+power*1300;vx=v*.74;vy=-v*.67;phase='fly';sfx.boing();$('gmsg').textContent='';};
-  const end=()=>{phase='done';const m=Math.max(0,Math.round((x-120)/36)),coins=Math.min(10,Math.floor(m/6));P.coins+=coins;P.stats.throw=Math.max(P.stats.throw,m);
+  const end=()=>{phase='done';const m=Math.max(0,Math.round((x-120)/36)),coins=arcadePay(Math.min(10,Math.floor(m/6)));P.coins+=coins;P.stats.throw=Math.max(P.stats.throw,m);
     const real=P.shelf.includes(playQ),splat=real&&P.pal!=playQ.id&&m>=14&&Math.random()<.07;save();$('gmsg').textContent=m+' metres! You win '+coins+' coins.'+(m>best?' New best!':'');say(m+' metres!');if(m>best){sfx.fanfare();confetti();}
     if(splat){breakIt(playQ);playQ=null;}gBtn('Throw again','teal',()=>{sfx.tap();if(!playQ)playQ=gameQ();startThrow();});gBtn('Change squishy','',()=>{sfx.tap();whoPlays(startThrow);});};
   game={screen:'game',step(dt,t){if(phase=='aim')power=Math.abs(Math.sin(t*2.6));
@@ -1994,6 +2010,35 @@ function onlineResults(w,es,vs,me){const el=cScreen(),b=weekBrief(w),over=w<week
   if(over&&mine>=0&&!P.onlinePaid[w]){const won=PRIZES[Math.min(mine,3)];P.coins+=won;P.onlinePaid[w]=1;let extra='';if(mine==0){const left=CONTEST_ONLY.filter(k=>!P.unlocked.includes(k));if(left.length){const k=pick2(left);P.unlocked.push(k);extra=' and '+view(k).name;}}save();sfx.fanfare();confetti();toast('You came '+(mine+1)+'! +'+won+' coins'+extra,true);}
   else if(!over)el.appendChild(mEl('p','small','Prizes are given out when the week ends.'));
   el.appendChild(cBtn('Back','',onlineWeeks));}
+</script>
+<script>
+"use strict";
+/* ===== Squishy Workshop, part 7: economy balance (from 1,000 simulated playthroughs) =====
+   Before: everything in the shops could be bought in about 140 squishies (2.5 hours).
+   After: roughly twice as long, with cheap things still cheap so the first buys come quickly. */
+const reprice=p=>p<=10?p:p<=20?p+5:Math.round(p*1.8/5)*5;
+for(const s in STORES)STORES[s].items.forEach(it=>{it[1]=reprice(it[1]);});
+for(const c in WEAR)for(const id in WEAR[c])WEAR[c][id][1]=reprice(WEAR[c][id][1]);
+</script>
+<script>
+"use strict";
+/* ===== Squishy Workshop, part 8: a tidier, brighter home screen ===== */
+addCss('#coinPill{display:none;align-items:center;gap:4px;min-height:44px;padding:4px 12px;border:4px solid var(--ink);border-radius:999px;background:var(--sun);box-shadow:0 4px 0 var(--ink);font-weight:800;font-size:18px;white-space:nowrap;flex:none}'+
+ '#hero{position:relative}#hello{background:#fff;border:4px solid var(--ink);border-radius:20px;padding:10px 14px;box-shadow:0 4px 0 var(--ink);position:relative}#hello::before{content:"";position:absolute;left:-14px;top:22px;border:10px solid transparent;border-right:12px solid var(--ink)}'+
+ '.menu .btn .ico{font-size:34px;line-height:1;display:block;margin-bottom:2px}'+
+ '#s-home .menu #goTown,#s-home .menu #goContest{grid-column:auto;min-height:128px;flex-direction:column!important;gap:2px!important;font-size:21px!important}'+
+ '#s-home .menu #goContest .ico,#s-home .menu #winterBtn .ico{font-size:34px}'+
+ '#s-home .menu #winterBtn{min-height:64px;padding:8px 14px}#s-home .menu #winterBtn small{font-size:14px}'+
+ '#s-home .menu #goRoom{background:#FFC83D!important}#s-home .menu #goArc{background:#FF9F45!important;color:#fff}#s-home .menu #goBook{background:#B79CFF!important;color:#fff}'+'body.athome #title{visibility:hidden}'+
+ '#s-home .menu #goHow{grid-column:1/3;min-height:48px;background:transparent;box-shadow:none;border-color:transparent;font-size:17px;text-decoration:underline;color:var(--muted)}'+
+ '#s-home .menu .btn.big#goMake{min-height:104px;font-size:34px;background:linear-gradient(180deg,#FF8DB9,#FF5E9A)}');
+{const pill=mEl('div');pill.id='coinPill';pill.setAttribute('aria-label','Coins');$('bar').insertBefore(pill,$('who'));
+ let last=null;setInterval(()=>{const on=!!P&&cur!='players';pill.style.display=on?'inline-flex':'none';document.body.classList.toggle('athome',cur=='home');if(on&&P.coins!==last){last=P.coins;pill.textContent='🪙 '+P.coins;}},400);}
+{const m=$('goMake').parentNode,ico=(id,e)=>{const b=$(id);if(b&&!b.querySelector('.ico'))b.insertAdjacentHTML('afterbegin','<span class="ico">'+e+'</span>');};
+ ico('goTown','🏙️');ico('goShelf','🧸');ico('goRoom','🏆');ico('goArc','🕹️');ico('goBook','📖');
+ const ct=$('goContest');if(ct){ct.innerHTML='<span class="ico">🎀</span>Contest<small>Dress to impress</small>';}
+ ['goMake','winterBtn','goTown','goContest','goShelf','goRoom','goArc','goBook','goHow'].forEach(id=>{const b=$(id);if(b)m.appendChild(b);});
+ const r0=refreshHome;refreshHome=function(){r0();const s=$('shopN');if(s)s.textContent='Shops, spa and the Queen';};}
 </script>
 <script>
 // Installable app: offline copy, and ask the browser not to clear saved squishies.
