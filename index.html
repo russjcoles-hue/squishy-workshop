@@ -410,25 +410,34 @@ function tint(hex,tone){if(!tone||tone=='normal')return hex;let v=[parseInt(hex.
   else if(tone=='metal')v=v.map(x=>x*.88);
   return'#'+v.map(x=>clamp(Math.round(x),0,255).toString(16).padStart(2,'0')).join('');}
 // Soft 3D: a shadow inside the bottom-right edge, a glow inside the top-left edge, and a glossy highlight.
-function shade3d(c,sh,q,gal){const m=c.getTransform(),k=Math.hypot(m.a,m.b)||1,soft=q.type=='supersoft'||q.tex=='fluffy'||q.tex=='velvety';
+function shade3d(c,sh,q,gal,sq){sq=sq||0;const pr=Math.max(0,sq),st=Math.max(0,-sq);const m=c.getTransform(),k=Math.hypot(m.a,m.b)||1,soft=q.type=='supersoft'||q.tex=='fluffy'||q.tex=='velvety';
   // Each edge effect: colour everything outside the (blurred) shape on a spare half-size canvas, then lay it over the squishy, nudged.
   const S2=.5,W=Math.ceil(c.canvas.width*S2),H=Math.ceil(c.canvas.height*S2),L=shade3d.L||(shade3d.L=document.createElement('canvas'));if(L.width<W||L.height<H){L.width=Math.max(L.width,W);L.height=Math.max(L.height,H);}const x=L.getContext('2d');
   const rim=(col,dx,dy,blur)=>{x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-over';x.clearRect(0,0,W,H);x.fillStyle=col;x.fillRect(0,0,W,H);
     x.globalCompositeOperation='destination-out';x.setTransform(m.a*S2,m.b*S2,m.c*S2,m.d*S2,m.e*S2-1e4,m.f*S2);x.shadowColor='#000';x.shadowBlur=blur*k*S2;x.shadowOffsetX=1e4;x.shadowOffsetY=0;x.beginPath();sh.path(x);x.fillStyle='#000';x.fill(sh.rule||'nonzero');x.shadowColor='transparent';
     c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(L,0,0,W,H,dx*k,dy*k,W/S2,H/S2);c.restore();};
-  rim(gal?'rgba(0,0,0,.6)':'rgba(43,27,58,.45)',12,16,28);
+  rim(gal?'rgba(0,0,0,.6)':'rgba(43,27,58,'+(.45+.25*pr).toFixed(2)+')',12,16+10*pr,28);
   if(!gal)rim('rgba(255,255,255,'+(soft?.35:.6)+')',-10,-12,22);
-  const ty=sh.top||-80,hx=-30,hy=ty+42;
+  const ty=sh.top||-80,hx=-30,hy=ty+42+14*pr;
+  if(pr>.15){// pressed: a dimple where the finger is, and creases bunching up at the sides
+    const dg=c.createRadialGradient(0,ty+18,2,0,ty+18,60);dg.addColorStop(0,'rgba(43,27,58,'+(.15*pr).toFixed(2)+')');dg.addColorStop(1,'rgba(43,27,58,0)');c.fillStyle=dg;c.fillRect(-90,ty-30,180,110);
+    c.strokeStyle='rgba(43,27,58,'+(.3*pr).toFixed(2)+')';c.lineWidth=4;c.lineCap='round';for(const sd of[-1,1])for(let i=0;i<3;i++){c.beginPath();const x0=sd*(62+i*9),y0=sh.fy-26+i*22;c.moveTo(x0,y0);c.quadraticCurveTo(x0+sd*10,y0+9,x0,y0+18);c.stroke();}
+    if(q.type=='crunchy'&&pr>.35){const R=rng('crk'+(q.id||''));c.strokeStyle='rgba(255,255,255,'+(.8*pr).toFixed(2)+')';c.lineWidth=3;for(let i=0;i<5;i++){let x1=R()*140-70,y1=R()*120-70;c.beginPath();c.moveTo(x1,y1);for(let j=0;j<4;j++){x1+=R()*24-12;y1+=8+R()*10;c.lineTo(x1,y1);}c.stroke();}}}
   const g=c.createRadialGradient(hx,hy,2,hx,hy,soft?44:36);g.addColorStop(0,'rgba(255,255,255,'+(soft?.35:.75)+')');g.addColorStop(.5,'rgba(255,255,255,'+(soft?.12:.25)+')');g.addColorStop(1,'rgba(255,255,255,0)');
-  c.fillStyle=g;c.beginPath();c.ellipse(hx,hy,soft?50:40,soft?34:24,-.5,0,TAU);c.fill();
+  c.fillStyle=g;c.beginPath();c.ellipse(hx,hy,(soft?50:40)*(1+.7*pr),(soft?34:24)*(1-.4*pr)*(1+.6*st),-.5+.3*pr,0,TAU);c.fill();
   if(!soft){c.fillStyle='rgba(255,255,255,.9)';c.beginPath();c.ellipse(hx-6,hy-4,9,5,-.5,0,TAU);c.fill();}}
 function drawSquishy(c,q,x,y,size,o){
   o=o||{};const s=q.broken&&!o.fixing?.82:(o.s||0),t=o.t||0,sh=SHAPES[q.shape]||SHAPES.blob,k=size/200;
   const hasPet=q.pet&&q.pet!='none'&&!o.noPet&&SHAPES[q.pet];if(hasPet)x-=size*.09;
-  const sx=s>=0?1+.45*s:1+.3*s,sy=s>=0?1-.55*s:1-.6*s;
+  // How each feel spreads when squashed: slime oozes wide, crunchy barely gives.
+  const SPREAD={slime:.65,stretchy:.55,supersoft:.55,bouncy:.5,crunchy:.28,wax:.35},sp=SPREAD[q.type]||.45;
+  const sx=s>=0?1+sp*s:1+.3*s,sy=s>=0?1-.55*s:1-.6*s;
   c.save();c.translate(x,y);
   if(!o.flat){c.fillStyle='rgba(43,27,58,.16)';c.beginPath();c.ellipse(0,0,82*k*sx,11*k,0,0,TAU);c.fill();}
-  c.scale(k*sx,k*sy);c.rotate(o.wob||0);c.translate(0,-95);
+  c.scale(k*sx,k*sy);c.rotate(o.wob||0);
+  // jelly wobble: soft feels lean side to side as they spring back
+  if(o.v&&['slime','stretchy','soft','bouncy','supersoft'].includes(q.type)){const sk=clamp(o.v*.0016,-.22,.22)*(q.type=='slime'?1.5:1);c.transform(1,0,sk*Math.sin((o.t||0)*18),1,0,0);}
+  c.translate(0,-95);
   const path=()=>{c.beginPath();sh.path(c);};
   if(o.silhouette){path();c.fillStyle='#3B2A4D';c.fill(sh.rule||'nonzero');c.restore();return;}
   const c1=tint(COL[q.c1].hex,q.tone),c2=tint(COL[q.c2].hex,q.tone),R=rng((q.id||'x')+q.shape),gal=q.type=='galaxy';
@@ -464,7 +473,7 @@ function drawSquishy(c,q,x,y,size,o){
   if(q.extras.includes('glitter')){c.fillStyle='#fff';for(let i=0;i<12;i++){const px=R()*170-85,py=R()*170-85,r=(7+R()*7)*(.55+.45*Math.abs(Math.sin(t*3+i*1.7)));if(onFace(px,py))continue;c.beginPath();sparkle(c,px,py,r);c.fill();}}
   if(typeof drawMore=='function')drawMore('body',c,q,sh,t,s,o,R,c1,c2);
   // shine and shade: light from the top left, worked out from the shape's own outline so every shape looks round
-  if(!o.flat2d)shade3d(c,sh,q,gal);
+  if(!o.flat2d)shade3d(c,sh,q,gal,s);
   if(q.type=='slime'){c.fillStyle='rgba(255,255,255,.55)';c.beginPath();c.ellipse(-34,-48,34,12,-.5,0,TAU);c.fill();c.beginPath();c.arc(30,-58,7,0,TAU);c.fill();}
   if(q.type=='bouncy'){c.strokeStyle='rgba(255,255,255,.7)';c.lineWidth=9;c.beginPath();c.arc(0,0,70,1.05*Math.PI,1.45*Math.PI);c.stroke();}
   if(q.type=='soft'||q.type=='crunchy'){c.fillStyle='rgba(255,255,255,.5)';c.beginPath();c.ellipse(-40,-44,22,11,-.6,0,TAU);c.fill();}
@@ -2039,6 +2048,115 @@ addCss('#coinPill{display:none;align-items:center;gap:4px;min-height:44px;paddin
  const ct=$('goContest');if(ct){ct.innerHTML='<span class="ico">🎀</span>Contest<small>Dress to impress</small>';}
  ['goMake','winterBtn','goTown','goContest','goShelf','goRoom','goArc','goBook','goHow'].forEach(id=>{const b=$(id);if(b)m.appendChild(b);});
  const r0=refreshHome;refreshHome=function(){r0();const s=$('shopN');if(s)s.textContent='Shops, spa and the Queen';};}
+</script>
+<script>
+"use strict";
+/* ===== Squishy Workshop, part 9: the blind box calendar, the sticker book and the swap pile ===== */
+
+/* ---------- calendar series: each one is in the Bazaar for about a month, at the same time every year ---------- */
+const CAL=[
+ {id:'winter',name:'Winter Wonderland',col:'#7FC8F8',from:'12-14',to:'01-11',figs:[F('Flurry','snowman','white','sky','snowflakes','supersoft',[],'dot','smile','earmuffs','none','mint'),F('Pebble','penguin','navy','white','none','soft',[],'big','o','beanie','scarf','none'),
+   F('Twinkle Tree','xmastree','forest','gold','none','wax',['glitter'],'hearts','grin','none','none','pine'),F('Ginger Snap','gingerbread','brown','white','none','crunchy',[],'wink','smile','santa','none','gingerbread'),F('The Frost Queen','snowman','silver','cyan','snowflakes','gold',['glitter','glow'],'sparkle','smile','tiara','cape','vanilla')]},
+ {id:'pets',name:'Pet Pals',col:'#C98B5B',from:'01-05',to:'02-01',figs:[F('Biscuit','dog','sand','brown','spots','soft',[],'big','tongue','bow','none','none'),F('Mittens','cat','grey','white','stripes','supersoft',[],'sleepy','cat','none','scarf','none'),
+   F('Popcorn','guineapig','peach','white','spots','soft',[],'dot','tiny','none','none','popcorn'),F('Prickles','hedgehog','brown','cream','none','crunchy',[],'wink','smile','flower','none','none'),F('Lord Foxington','fox','gold','white','none','gold',['glitter'],'sparkle','smirk','tophat','bowtie','none')]},
+ {id:'candy',name:'Candy Clouds',col:'#FF9CEB',from:'01-19',to:'02-15',figs:[F('Fluff','cloud','rose','white','none','supersoft',['sprinkles'],'sleepy','smile','none','none','candyfloss'),F('Scoop','icecream','mint','pink','dip','soft',['sprinkles'],'big','tongue','none','none','vanilla'),
+   F('Frosty Cake','cupcake','lilac','white','swirl','wax',[],'hearts','grin','none','none','cupcake'),F('Whippy','swirly','lemon','pink','none','stretchy',[],'dot','o','none','none','banana'),F('Sugarplum','unicorn','hotpink','cyan','rainbow','galaxy',['glitter','stars'],'sparkle','grin','halo','none','candyfloss')]},
+ {id:'hearts',name:'Sweethearts',col:'#F2545B',from:'02-02',to:'03-01',figs:[F('Lovebug','heart','red','pink','none','soft',['hearts'],'hearts','smile','none','none','strawberry'),F('Cuddles','bear','rose','white','hearts','supersoft',[],'sleepy','smile','bow','none','vanilla'),
+   F('Bunbun','bunny','pink','white','spots','stretchy',[],'big','cat','flower','none','cherry'),F('Kitty Kiss','cat','white','red','hearts','soft',[],'wink','tiny','bow','none','none'),F('Heart of Gold','heart','gold','rose','none','gold',['glitter','glow'],'sparkle','grin','crown','none','none')]},
+ {id:'dino',name:'Dino Dig',col:'#59C36A',from:'02-16',to:'03-15',figs:[F('Chomper','dino','green','lemon','spots','crunchy',[],'angry','fangs','none','none','none'),F('Eggbert','egg','cream','brown','spots','wax',[],'big','o','none','none','none'),
+   F('Stompy','dino','orange','brown','stripes','bouncy',[],'dot','grin','cap','none','none'),F('Fossil','bean','sand','brown','none','crunchy',[],'sleepy','tiny','none','none','none'),F('Rex Royale','dino','emerald','gold','zigzag','gold',['glitter'],'sparkle','fangs','crown','cape','none')]},
+ {id:'spring',name:'Spring Garden',col:'#A8EBD0',from:'03-02',to:'04-05',figs:[F('Buzzy','bee','yellow','black','stripes','soft',[],'dot','smile','none','none','none'),F('Dotty','ladybird','red','black','spots','wax',[],'big','smile','none','none','none'),
+   F('Toadstool','mushroom','red','white','none','soft',[],'sleepy','tiny','none','none','none'),F('Hopper','frog','lime','yellow','spots','stretchy',[],'dot','tongue','flower','none','none'),F('Berry Queen','strawberry','ruby','gold','none','gold',['glitter','glow'],'sparkle','grin','tiara','none','strawberry')]}
+];
+const md=d=>String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const calOn=(c,d=new Date())=>{const t=md(d);return c.from<=c.to?(t>=c.from&&t<=c.to):(t>=c.from||t<=c.to);};
+function calNext(d=new Date()){const t=md(d);let best=null,bd=Infinity;CAL.forEach(c=>{if(calOn(c,d))return;let y=d.getFullYear();let dt=new Date(y+'-'+c.from+'T00:00:00');if(dt<d)dt=new Date((y+1)+'-'+c.from+'T00:00:00');const g=dt-d;if(g<bd){bd=g;best={c,at:dt};}});return best;}
+function calLeaves(c,d=new Date()){let y=d.getFullYear();let dt=new Date(y+'-'+c.to+'T23:59:59');if(dt<d)dt=new Date((y+1)+'-'+c.to+'T23:59:59');return Math.ceil((dt-d)/864e5);}
+const ALLSETS=()=>SERIES.concat(CAL);
+const setById=id=>ALLSETS().find(s=>s.id==id);
+CAL.forEach(c=>c.figs.forEach(f=>{if(!SHAPES[f.shape])f.shape='blob';if(!COL[f.c1])f.c1='pink';if(!COL[f.c2])f.c2='white';}));
+
+/* ---------- opening a box: new ones go in the sticker book, doubles go on the shelf or the swap pile ---------- */
+function stState(){P.stickers=P.stickers||{};P.swap=P.swap||[];return P.stickers;}
+openBox=function(se,quiet){const i=Math.random()<.1?4:Math.floor(Math.random()*4),f=se.figs[i],chase=i==4,fig=se.id+':'+i;
+  const q=Object.assign({id:'f'+Date.now()+Math.floor(Math.random()*999),fig,made:Date.now(),max:30},f,{extras:f.extras.slice()});q.scores=chase?{squish:10,looks:10,silly:10}:{squish:9,looks:9,silly:9};q.total=chase?30:27;q.rarity=chase?4:3;norm(q);
+  const st=stState(),fresh=!P.figs.includes(fig);P.stats.boxes++;
+  if(fresh){P.figs.push(fig);st[fig]={placed:false};save();if(!quiet)revealBox2(se,q,chase,true);else{st[fig].placed=true;st[fig].dx=0;st[fig].dy=0;st[fig].r=0;save();}}
+  else{if(quiet){P.shelf.length<80?P.shelf.unshift(q):P.coins+=sellPrice(q);save();}else revealBox2(se,q,chase,false);}
+  return q;};
+function revealBox2(se,q,chase,fresh){const box=$('mbox');box.innerHTML='';box.appendChild(mEl('h2',null,se.name+' blind box'));const b=mEl('button','box shake','?');b.style.background=se.col;b.setAttribute('aria-label','Open the box');box.appendChild(b);
+  const hint=mEl('p',null,'Tap the box to open it!');hint.style.textAlign='center';box.appendChild(hint);$('modal').classList.add('on');
+  b.onclick=()=>{sfx.pop();confetti();if(chase)sfx.fanfare();box.innerHTML='';box.appendChild(mEl('h2',null,chase?'ULTRA RARE!':fresh?'A new one!':'A double!'));const t=mkThumb(q,150);t.style.cssText='width:170px;height:170px;align-self:center';box.appendChild(t);
+    const n=mEl('h2',null,q.name);n.style.textAlign='center';box.appendChild(n);say((chase?'Ultra rare! ':fresh?'A new one! ':'A double! ')+q.name+'!');
+    if(fresh){box.appendChild(mEl('p',null,'Stick it in your sticker book! Drag it onto its space.'));const ok=mEl('button','btn pink','Stick it in!');ok.onclick=()=>{sfx.tap();closeModal();openStickerBook(se.id,q.fig);};box.appendChild(ok);}
+    else{box.appendChild(mEl('p',null,'You already have this one in your book. Where should it go?'));const r=mEl('div','row');
+      const sh=mEl('button','btn teal','On my shelf');sh.onclick=()=>{sfx.tap();if(P.shelf.length>=80){P.coins+=sellPrice(q);toast('Your shelf is full, so it was sold for '+sellPrice(q)+' coins.');}else P.shelf.unshift(q);save();closeModal();if(ONSHOW[cur])ONSHOW[cur]();};
+      const sw=mEl('button','btn purple','Swap pile');sw.onclick=()=>{sfx.tap();stState();P.swap.push(q);save();toast(q.name+' is in your swap pile.');closeModal();if(ONSHOW[cur])ONSHOW[cur]();};r.appendChild(sh);r.appendChild(sw);box.appendChild(r);}};}
+
+/* ---------- the Bazaar: out now, coming soon, and the classic sets ---------- */
+function seriesCard(se,extra){const card=mEl('div','card series');const got=se.figs.filter((_,i)=>P.figs.includes(se.id+':'+i)).length;card.appendChild(mEl('h3',null,se.name+'  ('+got+' of 5)'));if(extra)card.appendChild(mEl('p','small',extra));
+  const row=mEl('div','figs');se.figs.forEach((f,i)=>{const q=Object.assign({id:'s'+se.id+i},f);row.appendChild(mkThumb(q,54,P.figs.includes(se.id+':'+i)?null:{silhouette:true}));});card.appendChild(row);
+  const b=mEl('button','btn',got==5?'Open another':'Open a box');b.style.background=se.col;b.style.color='#fff';b.onclick=()=>{if(P.coins<BOX_PRICE){sfx.no();toast('You need '+(BOX_PRICE-P.coins)+' more coins.',true);return;}P.coins-=BOX_PRICE;openBox(se);};card.appendChild(b);return card;}
+ONSHOW.boxes=()=>{$('boxCoins').textContent=P.coins+' coins';const el=$('boxes');el.innerHTML='';
+  const now=CAL.filter(c=>calOn(c));if(now.length){el.appendChild(mEl('h2',null,'⭐ Out now'));now.forEach(c=>{const d=calLeaves(c);el.appendChild(seriesCard(c,'Limited! Leaves in '+d+(d==1?' day':' days')+'. Back again next year.'));});}
+  const nx=calNext();if(nx){const card=mEl('div','card series');card.appendChild(mEl('h3',null,'🔒 Coming soon: '+nx.c.name));card.appendChild(mEl('p','small','Arrives on '+nx.at.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})+'.'));
+    const row=mEl('div','figs');nx.c.figs.forEach((f,i)=>row.appendChild(mkThumb(Object.assign({id:'n'+i},f),54,{silhouette:true})));card.appendChild(row);el.appendChild(card);}
+  el.appendChild(mEl('h2',null,'Classic sets'));SERIES.forEach(se=>el.appendChild(seriesCard(se)));
+  const sb=cBtn('📒 Open my sticker book','purple',()=>openStickerBook());el.appendChild(sb);};
+
+/* ---------- the sticker book ---------- */
+const SLOTS5=[[.27,.33],[.73,.33],[.5,.55],[.27,.78],[.73,.78]],PW=600,PH=780,SR=78;
+mkScreen('stickers','Sticker book','');
+addCss('#s-stickers canvas.page{width:100%;max-width:420px;align-self:center;touch-action:none;border-radius:18px}#s-stickers .nav{display:flex;align-items:center;gap:10px;justify-content:space-between}#s-stickers .nav b{font-size:20px;text-align:center;flex:1}'+
+ '#s-stickers .tray{display:flex;gap:8px;flex-wrap:wrap}#s-stickers .tray canvas{width:64px;height:64px}#goStickers{grid-column:1/3;min-height:84px;flex-direction:row!important;gap:14px;background:linear-gradient(135deg,#FFD23F,#FF9F45)}#goStickers small{display:block}#goStickers .ico{font-size:40px}');
+let BOOK={page:0,holding:null};
+function stickerImg(q,chase,px){const cv=document.createElement('canvas');cv.width=cv.height=px;const c=cv.getContext('2d'),r=px/2;
+  c.beginPath();c.arc(r,r,r-4,0,TAU);if(chase){const g=c.createLinearGradient(0,0,px,px);['#FFB3BA','#FFDFBA','#FFFFBA','#BAFFC9','#BAE1FF','#D5C2FF'].forEach((h,i)=>g.addColorStop(i/5,h));c.fillStyle=g;}else c.fillStyle='#fff';c.fill();c.lineWidth=5;c.strokeStyle=INK;c.stroke();
+  const t=document.createElement('canvas');t.width=t.height=px;thumb(t,q);c.drawImage(t,px*.08,px*.06,px*.84,px*.84);return cv;}
+function drawPage(cv,se,hold){const c=cv.getContext('2d');c.setTransform(cv.width/PW,0,0,cv.height/PH,0,0);c.clearRect(0,0,PW,PH);
+  c.fillStyle='#FFFDF5';c.strokeStyle=INK;c.lineWidth=8;c.beginPath();c.roundRect(6,6,PW-12,PH-12,30);c.fill();c.stroke();
+  c.fillStyle=se.col;c.globalAlpha=.25;c.beginPath();c.roundRect(20,20,PW-40,90,22);c.fill();c.globalAlpha=1;c.fillStyle=INK;c.font='800 42px '+getComputedStyle(document.body).fontFamily;c.textAlign='center';c.fillText(se.name,PW/2,80);
+  const st=stState();se.figs.forEach((f,i)=>{const [fx,fy]=SLOTS5[i],x=fx*PW,y=fy*PH,fig=se.id+':'+i,s=st[fig];
+    c.setLineDash([10,10]);c.lineWidth=4;c.strokeStyle='rgba(43,27,58,.35)';c.beginPath();c.arc(x,y,SR,0,TAU);c.stroke();c.setLineDash([]);
+    c.fillStyle='rgba(43,27,58,.35)';c.font='700 22px '+getComputedStyle(document.body).fontFamily;c.fillText(i==4?'★ ultra rare':f.name,x,y+SR+30);
+    if(s&&s.placed){const q=Object.assign({id:'st'+fig},f,{extras:f.extras.slice()});norm(q);const im=stickerImg(q,i==4,SR*2);c.save();c.translate(x+(s.dx||0),y+(s.dy||0));c.rotate(s.r||0);c.drawImage(im,-SR,-SR,SR*2,SR*2);c.restore();}
+    else if(P.figs.includes(fig)){c.fillStyle='rgba(43,27,58,.5)';c.font='800 28px '+getComputedStyle(document.body).fontFamily;c.fillText('?',x,y+10);}});
+  if(hold){c.save();c.translate(hold.x,hold.y);c.rotate(hold.r||0);c.shadowColor='rgba(43,27,58,.35)';c.shadowBlur=18;c.shadowOffsetY=10;c.drawImage(hold.img,-SR,-SR,SR*2,SR*2);c.restore();}}
+function openStickerBook(setId,placeFig){const sets=ALLSETS().filter(s=>CAL.indexOf(s)<0||calOn(s)||s.figs.some((_,i)=>P.figs.includes(s.id+':'+i)));if(setId){const i=sets.findIndex(s=>s.id==setId);if(i>=0)BOOK.page=i;}BOOK.page=clamp(BOOK.page,0,sets.length-1);
+  if(cur!='stickers')go('stickers');const el=$('s-stickers');el.innerHTML='';const se=sets[BOOK.page],st=stState();
+  const nav=mEl('div','nav');nav.appendChild(cBtn('‹','',()=>{BOOK.page=(BOOK.page-1+sets.length)%sets.length;openStickerBook();}));nav.appendChild(mEl('b',null,'Page '+(BOOK.page+1)+' of '+sets.length));nav.appendChild(cBtn('›','',()=>{BOOK.page=(BOOK.page+1)%sets.length;openStickerBook();}));el.appendChild(nav);
+  const cv=mEl('canvas','page');cv.width=PW;cv.height=PH;el.appendChild(cv);const msg=mEl('p',null,'');msg.style.cssText='text-align:center;font-weight:700;min-height:24px';el.appendChild(msg);
+  const unplaced=se.figs.map((_,i)=>se.id+':'+i).filter(f=>P.figs.includes(f)&&!(st[f]&&st[f].placed));
+  let hold=null;const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*PW,(e.clientY-r.top)/r.height*PH];};
+  const pickUp=fig=>{const i=+fig.split(':')[1],f=se.figs[i],q=Object.assign({id:'st'+fig},f,{extras:f.extras.slice()});norm(q);hold={fig,i,img:stickerImg(q,i==4,SR*2),x:PW/2,y:PH-120,r:0};msg.textContent='Drag the sticker onto its space!';drawPage(cv,se,hold);};
+  cv.onpointerdown=e=>{if(!hold)return;e.preventDefault();ac();try{cv.setPointerCapture(e.pointerId);}catch(_){}[hold.x,hold.y]=pos(e);hold.drag=true;drawPage(cv,se,hold);};
+  cv.onpointermove=e=>{if(!hold||!hold.drag)return;const [x,y]=pos(e);hold.r=clamp((x-hold.x)*.01+hold.r*.8,-.3,.3);hold.x=x;hold.y=y;drawPage(cv,se,hold);};
+  cv.onpointerup=e=>{if(!hold||!hold.drag)return;hold.drag=false;const [sx,sy]=SLOTS5[hold.i],tx=sx*PW,ty=sy*PH;let dx=hold.x-tx,dy=hold.y-ty;const d=Math.hypot(dx,dy);
+    if(d>SR*1.6){sfx.no();msg.textContent='Not quite! Put it on the space that matches.';hold.x=PW/2;hold.y=PH-120;hold.r=0;drawPage(cv,se,hold);return;}
+    // it stays how you put it, within reason: a little off and a little tilted is kept
+    const lim=26;if(d>lim){dx*=lim/d;dy*=lim/d;}const perfect=d<9&&Math.abs(hold.r)<.08;
+    st[hold.fig]={placed:true,dx:perfect?0:Math.round(dx),dy:perfect?0:Math.round(dy),r:perfect?0:+clamp(hold.r,-.25,.25).toFixed(2)};
+    if(perfect){P.coins+=5;sfx.fanfare();confetti();msg.textContent='Perfect! +5 coins';}else{sfx.ding(1);msg.textContent='Stuck! It stays just like that.';}save();const done=hold.fig;hold=null;
+    setTimeout(()=>{if(cur=='stickers'){const left=se.figs.map((_,i)=>se.id+':'+i).filter(f=>P.figs.includes(f)&&!(st[f]&&st[f].placed));if(left.length)pickUp(left[0]);else{drawPage(cv,se,null);drawTray();}}},700);
+    if(se.figs.every((_,i)=>st[se.id+':'+i]&&st[se.id+':'+i].placed))setTimeout(()=>{sfx.fanfare();confetti();toast('Page complete! '+se.name+' is all done!',true);},400);};
+  const tray=mEl('div');el.appendChild(tray);
+  function drawTray(){tray.innerHTML='';const left=se.figs.map((_,i)=>se.id+':'+i).filter(f=>P.figs.includes(f)&&!(st[f]&&st[f].placed));
+    if(left.length){tray.appendChild(mEl('div','sub','Stickers to stick in (tap one)'));const t=mEl('div','tray');left.forEach(f=>{const i=+f.split(':')[1],q=Object.assign({id:'st'+f},se.figs[i],{extras:se.figs[i].extras.slice()});norm(q);const b=mEl('button','btn');b.style.cssText='padding:4px;min-height:0';b.appendChild(stickerImg(q,i==4,128));b.onclick=()=>{sfx.tap();pickUp(f);};t.appendChild(b);});tray.appendChild(t);}
+    const got=se.figs.filter((_,i)=>P.figs.includes(se.id+':'+i)).length;tray.appendChild(mEl('p','small',got+' of 5 collected. Get more in the Blind Box Bazaar in town.'));}
+  drawTray();drawPage(cv,se,null);if(placeFig&&unplaced.includes(placeFig))pickUp(placeFig);else if(unplaced.length&&placeFig===undefined&&setId)pickUp(unplaced[0]);
+  const r=mEl('div','row');r.appendChild(cBtn('Swap pile ('+(P.swap||[]).length+')','',openSwapPile));r.appendChild(cBtn('Blind boxes','pink',()=>go('boxes')));el.appendChild(r);}
+ONSHOW.stickers=()=>{};
+
+/* ---------- the swap pile: doubles waiting to be swapped, put on the shelf or sold ---------- */
+function openSwapPile(){stState();const box=$('mbox');box.innerHTML='';box.appendChild(mEl('h2',null,'Swap pile'));
+  box.appendChild(mEl('p','small',P.swap.length?'Doubles from blind boxes. Keep them for swapping, put them on your shelf, or sell them.':'No doubles yet. When you get a double from a blind box, you can put it here.'));
+  P.swap.forEach(q=>{const row=mEl('div','row');row.style.alignItems='center';const t=mkThumb(q,56);row.appendChild(t);row.appendChild(mEl('b',null,q.name));
+    const sh=mEl('button','btn teal','Shelf');sh.style.minHeight='44px';sh.onclick=()=>{if(P.shelf.length>=80){sfx.no();toast('Your shelf is full.');return;}P.swap=P.swap.filter(x=>x!==q);P.shelf.unshift(q);save();sfx.tap();openSwapPile();};
+    const sl=mEl('button','btn','Sell '+sellPrice(q));sl.style.minHeight='44px';sl.onclick=()=>{P.swap=P.swap.filter(x=>x!==q);P.coins+=sellPrice(q);save();sfx.ding(1);openSwapPile();};row.appendChild(sh);row.appendChild(sl);box.appendChild(row);});
+  const no=mEl('button','btn','Close');no.onclick=()=>{sfx.tap();closeModal();if(cur=='stickers')openStickerBook();};box.appendChild(no);$('modal').classList.add('on');}
+
+/* ---------- home: a sticker book button ---------- */
+{const b=mEl('button','btn');b.id='goStickers';b.innerHTML='<span class="ico">📒</span><span>Sticker book<small>Collect blind boxes and stick them in</small></span>';b.onclick=()=>{sfx.tap();openStickerBook();};const m=$('goMake').parentNode;m.insertBefore(b,$('goHow'));}
 </script>
 <script>
 // Installable app: offline copy, and ask the browser not to clear saved squishies.
