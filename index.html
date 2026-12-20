@@ -2159,6 +2159,130 @@ function openSwapPile(){stState();const box=$('mbox');box.innerHTML='';box.appen
 {const b=mEl('button','btn');b.id='goStickers';b.innerHTML='<span class="ico">📒</span><span>Sticker book<small>Collect blind boxes and stick them in</small></span>';b.onclick=()=>{sfx.tap();openStickerBook();};const m=$('goMake').parentNode;m.insertBefore(b,$('goHow'));}
 </script>
 <script>
+"use strict";
+/* ===== Squishy Workshop, part 10: the catwalk. The squishy bounces down a runway, the judges hold up score cards and say why. ===== */
+const JNAMES=['Bounce','Sir Grumbles','Zog','Sniff'];
+const NICE={shape:s=>(SHAPES[s]&&SHAPES[s].name||s).toLowerCase(),acc:a=>(ACCS[a]||a).toLowerCase(),outfit:o=>(OUTFITS[o]||o).toLowerCase(),pattern:p=>(PATTERNS[p]||p).toLowerCase()};
+// Why each judge gave their score: something they liked, or a tip for next time.
+function judgeReason(i,q,v,count,brief){const hi=v>=8,lo=v<=4,r=[];
+  if(i==0){if(count>=9)r.push(count+' squishes! My hands are tired, in a good way.');else if(count<3)r.push('Only '+count+(count==1?' squish':' squishes')+'? Give it a proper squeeze!');
+    const t={stretchy:'Look at it stretch!',slime:'So slimy and oozy. Lovely!',crunchy:'That crunch is so satisfying!',supersoft:'It rises back so slowly. Dreamy.',bouncy:'Boing boing boing!',wax:'Nice and smooth.',galaxy:'Squishy AND sparkly like space!',gold:'Solid gold squish!'}[q.type];if(t)r.push(t);
+    if(!r.length)r.push(hi?'Squidgy perfection!':lo?'A bit stiff. Try a stretchy or slime feel.':'A good, honest squish.');}
+  if(i==1){if(q.pattern&&q.pattern!='none')r.push(hi?'The '+NICE.pattern(q.pattern)+' pattern is rather splendid.':'The '+NICE.pattern(q.pattern)+' pattern is acceptable.');
+    if(q.acc&&q.acc!='none')r.push('That '+NICE.acc(q.acc)+' suits it.');else if(q.outfit&&q.outfit!='none')r.push('Such a smart '+NICE.outfit(q.outfit)+'.');
+    if(q.extras.length>=2)r.push('Ooh, all that sparkle.');
+    if(lo)r.push('Plain as toast. Add a pattern or a hat.');if(!r.length)r.push(hi?'Magnificent. I may cry.':'Quite nice. Don\'t tell anyone I said so.');}
+  if(i==2){if(SILLY_SHAPES.includes(q.shape)||['bigtoe','foot','question','lightbulb','gorilla'].includes(q.shape))r.push('A '+NICE.shape(q.shape)+'! Zog loves weird shapes.');
+    if(q.extras.includes('googly'))r.push('Googly eyes! Zog is giggling.');if(q.eyes=='wonky'||q.mouth=='tongue')r.push('That silly face! Hee hee.');if(SMELLS[q.smell]&&SMELLS[q.smell].stinky)r.push('It STINKS! Zog approves.');
+    if(lo)r.push('Too sensible for Zog. Try googly eyes or a stinky smell.');if(!r.length)r.push(hi?'So weird! Zog wants ten!':'Quite weird. Zog likes it.');}
+  if(i==3){r.push(q.smell=='none'?'No smell at all! My nose is sad.':SMELLS[q.smell].stinky?'POOH! What a whiff! Best smell ever!':'Mmm, '+SMELLS[q.smell].name.toLowerCase()+'. Lovely!');}
+  if(brief&&i<3){const f=briefFit(q,brief);if(i==1)r.push(f>.6?'Perfect for '+brief.name.toLowerCase()+'!':f<.25?'Not very '+brief.name.toLowerCase()+', is it?':'');}
+  return r.filter(Boolean).slice(0,2).join(' ');}
+
+/* ---------- the scene ---------- */
+const RW=480,RH=700;
+function wrapText(c,text,maxW){const words=text.split(' '),lines=[];let line='';words.forEach(w=>{const t=line?line+' '+w:w;if(c.measureText(t).width>maxW&&line){lines.push(line);line=w;}else line=t;});if(line)lines.push(line);return lines;}
+/* ---------- bounce physics: every feel moves differently ----------
+   g gravity, H push-off speed, rest how much of a landing it gives back,
+   K/C squash spring stiffness and damping, soak how much a landing squashes it,
+   str how much it stretches in the air. Units are stage pixels and seconds. */
+const FEELPHYS={
+  bouncy:   {g:1900,H:640,rest:.72,K:320,C:4,  soak:.55,str:.25,snd:'boing'},
+  soft:     {g:1900,H:430,rest:.32,K:190,C:10, soak:.9,str:.2, snd:'squish'},
+  stretchy: {g:1900,H:500,rest:.45,K:120,C:6,  soak:.8, str:.75,snd:'boing'},
+  crunchy:  {g:2100,H:330,rest:.12,K:420,C:30, soak:.7, str:.08,snd:'crack'},
+  wax:      {g:2400,H:270,rest:.06,K:600,C:45, soak:.8,str:.05,snd:'thud'},
+  supersoft:{g:1700,H:330,rest:.15,K:55, C:6,  soak:.9,str:.3, snd:'squish'},
+  slime:    {g:1700,H:190,rest:.03,K:38, C:6,  soak:1.5,str:.6, snd:'squish'},
+  galaxy:   {g:850, H:400,rest:.5, K:150,C:7,  soak:.6, str:.4, snd:'boing'}
+};
+function newBody(q){const f=FEELPHYS[q.type]||FEELPHYS.soft;return{f,y:0,vy:0,x:0,vx:0,ground:true,maxX:0,t:0,kick:0,wait:.15,lastV:0};}
+function landSound(f,v){if(v<120)return;const k=f.snd;if(k=='thud')tone(110,60,.12,'sine',.25);else if(k=='crack')sfx.crack();else if(k=='boing')tone(170+v*.2,430+v*.3,.18,'triangle',.12);else tone(300,90,.16,'sine',.18);}
+function stepBody(b,dt,walking,sc){const f=b.f,h=1/240;
+  for(let tt=0;tt<dt;tt+=h){
+    if(b.ground){
+      // squash spring on the floor: a = -K x - C v
+      b.vx+=(-f.K*b.x-f.C*b.vx)*h;b.x+=b.vx*h;b.maxX=Math.max(b.maxX,b.x);b.wait-=h;
+      const back=b.x<=b.maxX*.08&&b.vx<=0&&b.wait<=0;
+      if(back){let v=0;
+        if(walking)v=f.H;else if(b.kick){v=f.H*b.kick;b.kick=0;}else if(b.lastV*f.rest>90)v=b.lastV*f.rest;
+        if(v){b.ground=false;b.vy=v;b.maxX=0;b.vx-=v*f.str/900;}}
+    }else{
+      b.vy-=f.g*h;b.y+=b.vy*h;
+      // in the air the body springs towards a stretch that follows its speed
+      const target=-f.str*clamp(Math.abs(b.vy)/900,0,1);b.vx+=(-f.K*.6*(b.x-target)-f.C*b.vx)*h;b.x+=b.vx*h;
+      if(b.y<=0){const v=-b.vy;b.y=0;b.vy=0;b.ground=true;b.lastV=v;b.vx+=v*f.soak/56;b.maxX=b.x;b.wait=.02;
+        if(!walking&&v*f.rest<=90)b.lastV=0;landSound(f,v);}
+    }
+  }
+  b.x=clamp(b.x,-.6,.85);}
+function runwayScene(cv,q,vals,reasons,opt){opt=opt||{};cv.width=RW;cv.height=RH;const c=cv.getContext('2d'),n=vals.length,font=getComputedStyle(document.body).fontFamily;
+  const T0=performance.now(),WALK=opt.walk||2.4,GAP=opt.gap||3.0,FIRST=WALK+.4;let raf=0,done=false;
+  const jx=n==4?[66,182,298,414]:[90,240,390],JY=520;
+  const st={revealed:-1,talking:-1};const ph=newBody(q);
+  function frame(now){const t=(now-T0)/1000;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,RW,RH);
+    // backdrop, spotlights and curtains
+    const bg=c.createLinearGradient(0,0,0,RH);bg.addColorStop(0,'#3A1F6B');bg.addColorStop(1,'#1E103A');c.fillStyle=bg;c.fillRect(0,0,RW,RH);
+    for(let i=0;i<14;i++){c.fillStyle='rgba(255,255,255,'+(.25+.2*Math.sin(t*3+i))+')';c.beginPath();c.arc(30+i*32,26,3,0,TAU);c.fill();}
+    const sx=RW/2+Math.sin(t*.8)*20;const sp=c.createRadialGradient(sx,330,10,sx,330,220);sp.addColorStop(0,'rgba(255,240,180,.38)');sp.addColorStop(1,'rgba(255,240,180,0)');c.fillStyle=sp;c.beginPath();c.moveTo(sx-30,0);c.lineTo(sx+30,0);c.lineTo(sx+200,420);c.lineTo(sx-200,420);c.closePath();c.fill();
+    // catwalk in perspective with twinkling lights along its edges
+    c.fillStyle='#FF6FA5';c.strokeStyle=INK;c.lineWidth=6;c.beginPath();c.moveTo(205,110);c.lineTo(275,110);c.lineTo(410,430);c.lineTo(70,430);c.closePath();c.fill();c.stroke();
+    c.fillStyle='rgba(255,255,255,.18)';c.beginPath();c.moveTo(232,110);c.lineTo(248,110);c.lineTo(262,430);c.lineTo(218,430);c.closePath();c.fill();
+    for(let i=0;i<9;i++){const f=i/8,y=110+f*320,lx=205-135*f,rx=275+135*f,on=Math.sin(t*6-i)>0;c.fillStyle=on?'#FFE680':'#C99700';for(const x of[lx,rx]){c.beginPath();c.arc(x,y,4+3*f,0,TAU);c.fill();}}
+    // curtains
+    c.fillStyle='#C8203F';for(const sd of[0,1]){c.beginPath();const x0=sd?RW:0,dir=sd?-1:1;c.moveTo(x0,0);c.lineTo(x0+dir*70,0);c.quadraticCurveTo(x0+dir*40,220,x0+dir*80,440);c.lineTo(x0,440);c.closePath();c.fill();c.strokeStyle='rgba(0,0,0,.25)';c.lineWidth=4;for(let k=1;k<4;k++){c.beginPath();c.moveTo(x0+dir*k*16,0);c.quadraticCurveTo(x0+dir*k*12,220,x0+dir*k*20,440);c.stroke();}}
+    c.fillStyle='#E0475B';c.beginPath();c.moveTo(0,0);c.lineTo(RW,0);c.lineTo(RW,40);for(let i=8;i>=0;i--)c.quadraticCurveTo(i*60+30,70,i*60,40);c.closePath();c.fill();c.strokeStyle=INK;c.lineWidth=4;c.stroke();
+    // the squishy hops down the catwalk with real springy physics for its feel
+    const w=clamp(t/WALK,0,1),e=w<1?w*w*(3-2*w):1,fy=150+e*250,size=70+e*130,sc=size/200;
+    stepBody(ph,Math.min(.1,Math.max(0,t-ph.t)),w<1,sc);ph.t=t;
+    const lift=ph.y*sc,hop=clamp(lift/90,0,1),sq=ph.x;
+    c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.ellipse(RW/2,fy,size*.42*(1-hop*.4)*(1+Math.max(0,sq)*.5),size*.06,0,0,TAU);c.fill();
+    drawSquishy(c,q,RW/2,fy-lift,size,{s:sq,t,flat:true});
+    if(w>=1&&t<WALK+1){c.globalAlpha=clamp(1-(t-WALK),0,1);c.fillStyle='#FFE680';for(let i=0;i<10;i++){const a=i/10*TAU+t;c.beginPath();sparkle(c,RW/2+Math.cos(a)*size*.7,fy-size*.5+Math.sin(a)*size*.5,10);c.fill();}c.globalAlpha=1;}
+    // judges' table
+    c.fillStyle='#8A5A3C';c.strokeStyle=INK;c.lineWidth=6;c.beginPath();c.roundRect(10,600,RW-20,96,16);c.fill();c.stroke();c.fillStyle='#A8714C';c.fillRect(16,606,RW-32,14);
+    for(let i=0;i<n;i++){const talking=st.talking==i&&t-(FIRST+i*GAP)<GAP-.2,bob=talking?Math.abs(Math.sin(t*9))*8:Math.sin(t*2+i)*2,x=jx[i],sz=n==4?96:112;
+      c.save();c.translate(x-sz/2,JY-sz*.15-bob);drawChar(c,JUDGES[i],sz);c.restore();
+      c.fillStyle='#fff';c.font='700 '+(n==4?16:18)+'px '+font;c.textAlign='center';c.fillText(JNAMES[i],x,676);
+      // score card on a stick, flipping up when revealed
+      if(i<=st.revealed){const age=t-(FIRST+i*GAP),flip=clamp(age/.35,0,1),cx=x+(n==4?34:44),cy=575-26*clamp(age/.3,0,1);
+        c.strokeStyle=INK;c.lineWidth=6;c.beginPath();c.moveTo(cx,cy+28);c.lineTo(cx,612);c.stroke();
+        c.save();c.translate(cx,cy);c.scale(1,Math.max(.05,flip));const v=vals[i];c.fillStyle=v>=8?'#FFE680':'#fff';c.strokeStyle=INK;c.lineWidth=5;c.beginPath();c.roundRect(-30,-30,60,56,10);c.fill();c.stroke();
+        c.fillStyle=INK;c.font='800 38px '+font;c.fillText(String(v),0,12);c.restore();}}
+    // speech bubble for whoever is talking
+    if(st.talking>=0){const i=st.talking,age=t-(FIRST+i*GAP);if(age>=0&&age<GAP-.15){const a=clamp(age/.2,0,1);c.globalAlpha=a;c.font='700 19px '+font;const lines=wrapText(c,reasons[i],RW-80).slice(0,3),bh=26+lines.length*24,by=440,bx=24,bw=RW-48;
+      c.fillStyle='#fff';c.strokeStyle=INK;c.lineWidth=5;c.beginPath();c.roundRect(bx,by,bw,bh,18);c.fill();c.stroke();
+      const tx=jx[i];c.beginPath();c.moveTo(tx-12,by+bh-2);c.lineTo(tx,by+bh+20);c.lineTo(tx+12,by+bh-2);c.closePath();c.fill();c.stroke();c.fillStyle='#fff';c.fillRect(tx-10,by+bh-6,20,6);
+      c.fillStyle=INK;c.textAlign='center';lines.forEach((l,k)=>c.fillText(l,RW/2,by+28+k*24));c.globalAlpha=1;}}
+    if(!done)raf=requestAnimationFrame(frame);}
+  raf=requestAnimationFrame(frame);
+  const timers=[];for(let i=0;i<n;i++)timers.push(setTimeout(()=>{if(done)return;st.revealed=i;st.talking=i;ph.kick=vals[i]>=5?.35+vals[i]*.05:0;sfx.ding(i);say(vals[i]+'! '+reasons[i]);if(opt.onScore)opt.onScore(i);},(FIRST+i*GAP)*1000));
+  timers.push(setTimeout(()=>{if(!done&&opt.onDone)opt.onDone();},(FIRST+n*GAP-.4)*1000));
+  return{stop(){done=true;cancelAnimationFrame(raf);timers.forEach(clearTimeout);},total:FIRST+n*GAP};}
+
+/* ---------- normal judging uses the catwalk ---------- */
+addCss('#s-judge #jg.rw{width:100%;max-width:440px;height:auto;aspect-ratio:480/700;border-radius:20px;border:4px solid var(--ink)}#s-judge .judge{display:none!important}');
+let RUN=null;
+judge=function(){const q=Q;q.scores=score(q,stage.count);if(typeof onJudged=='function')onJudged(q,stage.count);const n=q.scores.smell!=null?4:3;q.max=n*10;q.total=q.scores.squish+q.scores.looks+q.scores.silly+(q.scores.smell||0);
+  const rec=RECIPES.find(r=>r.test(q));q.recipe=rec?rec.id:null;const pct=q.total/q.max;q.rarity=rec?4:pct>=.83?3:pct>=.7?2:pct>=.56?1:0;const fresh=rec&&!P.recipes.includes(rec.id);
+  show('judge');if(RUN)RUN.stop();const old=$('jg'),cv=old.cloneNode(false);cv.className='rw';old.replaceWith(cv);
+  const vals=[q.scores.squish,q.scores.looks,q.scores.silly,q.scores.smell].slice(0,n),reasons=vals.map((v,i)=>judgeReason(i,q,v,stage.count,null));
+  $('verdict').classList.remove('in');$('toName').style.display='none';const my=q.id;
+  RUN=runwayScene(cv,q,vals,reasons,{onDone:()=>{if(cur!='judge'||Q.id!=my)return;const stars=clamp(Math.round(pct*5),1,5);$('stars').textContent='\u2605'.repeat(stars)+'\u2606'.repeat(5-stars);
+    $('rar').innerHTML='<span class="pill" style="background:'+RARITY[q.rarity][1]+'">'+RARITY[q.rarity][0]+'</span> <b>'+q.total+' out of '+q.max+'</b><br><b style="color:#C98A00">You win '+q.total+' coins!</b>';
+    $('secret').textContent=rec?(fresh?'SECRET RECIPE FOUND: ':'Secret recipe: ')+rec.name+'!':'';$('verdict').classList.add('in');$('toName').style.display='inline-flex';
+    if(rec){sfx.fanfare();confetti();if(fresh){P.recipes.push(rec.id);save();}}else if(q.rarity>=2){sfx.fanfare();confetti();}$('main').scrollTop=9999;}});};
+{const s0=show;show=function(name,push){if(name!='judge'&&name!='contest'&&RUN){RUN.stop();RUN=null;}s0(name,push);};}
+
+/* ---------- contests use the catwalk too ---------- */
+contestRunway=function(){const e=CT.entries[CT.show],el=cScreen();
+  el.appendChild(mEl('p','big',CT.brief.icon+' '+CT.brief.name+' · '+(CT.show+1)+' of '+CT.entries.length));el.appendChild(mEl('p','big',e.name+"'s squishy"));
+  const cv=mEl('canvas');cv.style.cssText='width:100%;max-width:440px;align-self:center;border-radius:20px;border:4px solid var(--ink)';el.appendChild(cv);
+  const fitP=mEl('p','small','');el.appendChild(fitP);const next=cBtn(CT.show<CT.entries.length-1?'Next squishy':'Time to vote!','pink',()=>{if(RUN){RUN.stop();RUN=null;}CT.show++;if(CT.show<CT.entries.length)contestRunway();else{CT.voter=0;contestVoteIntro();}});next.style.visibility='hidden';el.appendChild(next);
+  if(RUN)RUN.stop();const my=CT,idx=CT.show,reasons=e.j.map((v,i)=>judgeReason(i,e.q,v,e.count||5,CT.brief));
+  RUN=runwayScene(cv,e.q,e.j,reasons,{walk:2,gap:2.6,onDone:()=>{if(CT!==my||CT.show!=idx)return;const f=e.fit;fitP.textContent='The judges gave it '+e.jt+' out of 30. '+(f>.75?'It matches the brief brilliantly!':f>.45?'It matches the brief quite well.':f>.2?'It matches the brief a little.':'Hmm, the judges wanted more '+CT.brief.name.toLowerCase()+'.');next.style.visibility='visible';}});};
+</script>
+<script>
 // Installable app: offline copy, and ask the browser not to clear saved squishies.
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{});}
