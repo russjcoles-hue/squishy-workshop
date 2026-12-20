@@ -2218,7 +2218,7 @@ function stepBody(b,dt,walking,sc){const f=b.f,h=1/240;
   b.x=clamp(b.x,-.6,.85);}
 function runwayScene(cv,q,vals,reasons,opt){opt=opt||{};cv.width=RW;cv.height=RH;const c=cv.getContext('2d'),n=vals.length,font=getComputedStyle(document.body).fontFamily;
   const T0=performance.now(),WALK=opt.walk||2.4,GAP=opt.gap||3.0,FIRST=WALK+.4;let raf=0,done=false;
-  const jx=n==4?[66,182,298,414]:[90,240,390],JY=520;
+  const jx=n==4?[66,182,298,414]:[90,240,390],JY=505;
   const st={revealed:-1,talking:-1};const ph=newBody(q);
   function frame(now){const t=(now-T0)/1000;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,RW,RH);
     // backdrop, spotlights and curtains
@@ -2240,17 +2240,17 @@ function runwayScene(cv,q,vals,reasons,opt){opt=opt||{};cv.width=RW;cv.height=RH
     drawSquishy(c,q,RW/2,fy-lift,size,{s:sq,t,flat:true});
     if(w>=1&&t<WALK+1){c.globalAlpha=clamp(1-(t-WALK),0,1);c.fillStyle='#FFE680';for(let i=0;i<10;i++){const a=i/10*TAU+t;c.beginPath();sparkle(c,RW/2+Math.cos(a)*size*.7,fy-size*.5+Math.sin(a)*size*.5,10);c.fill();}c.globalAlpha=1;}
     // judges' table
-    c.fillStyle='#8A5A3C';c.strokeStyle=INK;c.lineWidth=6;c.beginPath();c.roundRect(10,600,RW-20,96,16);c.fill();c.stroke();c.fillStyle='#A8714C';c.fillRect(16,606,RW-32,14);
-    for(let i=0;i<n;i++){const talking=st.talking==i&&t-(FIRST+i*GAP)<GAP-.2,bob=talking?Math.abs(Math.sin(t*9))*8:Math.sin(t*2+i)*2,x=jx[i],sz=n==4?96:112;
+    c.fillStyle='#8A5A3C';c.strokeStyle=INK;c.lineWidth=6;c.beginPath();c.roundRect(10,588,RW-20,108,16);c.fill();c.stroke();c.fillStyle='#A8714C';c.fillRect(16,594,RW-32,12);
+    for(let i=0;i<n;i++){const talking=st.talking==i&&t-(FIRST+i*GAP)<GAP-.2,bob=talking?Math.abs(Math.sin(t*9))*8:Math.sin(t*2+i)*2,x=jx[i],sz=n==4?86:100;
       c.save();c.translate(x-sz/2,JY-sz*.15-bob);drawChar(c,JUDGES[i],sz);c.restore();
-      c.fillStyle='#fff';c.font='700 '+(n==4?16:18)+'px '+font;c.textAlign='center';c.fillText(JNAMES[i],x,676);
+      c.fillStyle='#fff';c.font='700 '+(n==4?16:18)+'px '+font;c.textAlign='center';c.fillText(JNAMES[i],x,684);
       // score card on a stick, flipping up when revealed
-      if(i<=st.revealed){const age=t-(FIRST+i*GAP),flip=clamp(age/.35,0,1),cx=x+(n==4?34:44),cy=575-26*clamp(age/.3,0,1);
-        c.strokeStyle=INK;c.lineWidth=6;c.beginPath();c.moveTo(cx,cy+28);c.lineTo(cx,612);c.stroke();
-        c.save();c.translate(cx,cy);c.scale(1,Math.max(.05,flip));const v=vals[i];c.fillStyle=v>=8?'#FFE680':'#fff';c.strokeStyle=INK;c.lineWidth=5;c.beginPath();c.roundRect(-30,-30,60,56,10);c.fill();c.stroke();
-        c.fillStyle=INK;c.font='800 38px '+font;c.fillText(String(v),0,12);c.restore();}}
+      if(i<=st.revealed){const age=t-(FIRST+i*GAP),flip=clamp(age/.35,0,1),cx=x,cy=640-6*clamp(age/.3,0,1);
+        
+        c.save();c.translate(cx,cy);c.scale(1,Math.max(.05,flip));const v=vals[i];c.fillStyle=v>=8?'#FFE680':'#fff';c.strokeStyle=INK;c.lineWidth=5;c.beginPath();c.roundRect(-28,-26,56,48,10);c.fill();c.stroke();
+        c.fillStyle=INK;c.font='800 34px '+font;c.fillText(String(v),0,11);c.restore();}}
     // speech bubble for whoever is talking
-    if(st.talking>=0){const i=st.talking,age=t-(FIRST+i*GAP);if(age>=0&&age<GAP-.15){const a=clamp(age/.2,0,1);c.globalAlpha=a;c.font='700 19px '+font;const lines=wrapText(c,reasons[i],RW-80).slice(0,3),bh=26+lines.length*24,by=440,bx=24,bw=RW-48;
+    if(st.talking>=0){const i=st.talking,age=t-(FIRST+i*GAP);if(age>=0&&age<GAP-.15){const a=clamp(age/.2,0,1);c.globalAlpha=a;c.font='700 19px '+font;const lines=wrapText(c,reasons[i],RW-80).slice(0,3),bh=26+lines.length*24,by=470-bh,bx=24,bw=RW-48;
       c.fillStyle='#fff';c.strokeStyle=INK;c.lineWidth=5;c.beginPath();c.roundRect(bx,by,bw,bh,18);c.fill();c.stroke();
       const tx=jx[i];c.beginPath();c.moveTo(tx-12,by+bh-2);c.lineTo(tx,by+bh+20);c.lineTo(tx+12,by+bh-2);c.closePath();c.fill();c.stroke();c.fillStyle='#fff';c.fillRect(tx-10,by+bh-6,20,6);
       c.fillStyle=INK;c.textAlign='center';lines.forEach((l,k)=>c.fillText(l,RW/2,by+28+k*24));c.globalAlpha=1;}}
