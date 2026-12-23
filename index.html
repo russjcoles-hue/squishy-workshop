@@ -2469,7 +2469,19 @@ addCss('#goFling{background:linear-gradient(135deg,#7FD6FF,#4D9DE0)!important;co
 </script>
 <script>
 // Installable app: offline copy, and ask the browser not to clear saved squishies.
-if('serviceWorker' in navigator && location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  // Phones often just wake the app from the background instead of reloading it, so look for a new version
+  // when the app is opened again (and every half hour). A new version is switched in at a calm moment:
+  // straight away on the home or players screen, otherwise next time the player goes back home.
+  const hadSW=!!navigator.serviceWorker.controller;let reg=null,pending=false,lastCheck=0;
+  const check=()=>{if(reg&&Date.now()-lastCheck>60000){lastCheck=Date.now();reg.update().catch(()=>{});}};
+  const calm=()=>typeof cur=='undefined'||cur=='home'||cur=='players';
+  const swap=()=>{try{if(typeof save=='function')save();}catch(e){}location.reload();};
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadSW||pending)return;pending=true;if(calm()&&!document.querySelector('#modal.on'))swap();else if(typeof toast=='function')toast('A new version is ready! It will start when you go back home.');});
+  if(typeof show=='function'){const s0=show;show=function(name,push){s0(name,push);if(pending&&(name=='home'||name=='players'))setTimeout(swap,300);};}
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')check();});
+  setInterval(check,30*60000);
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>{reg=r;lastCheck=Date.now();}).catch(()=>{}));}
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{});}
 </script>
 </body>
